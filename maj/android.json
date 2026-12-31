@@ -1,8 +1,9 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "notes": [
-    "Première version de Tisombre pour Android."
+    "Un bouton pour supprimer un jeu, juste à côté du crayon (administrateur).",
+    "Les jeux d’exemple ont disparu."
   ],
-  "file": "tisombre-1.0.0.apk",
-  "sha256": "637c464ac9327daf57b3dbbda1c5e1b5e1ff06420573c13bdf9e9e1d17643fd1"
+  "file": "tisombre-1.1.0.apk",
+  "sha256": "cabf0106de7a912403ce86bd2ebe8f52a69d48ac970085f98665a5610e639a5b"
 }
