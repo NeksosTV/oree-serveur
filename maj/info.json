@@ -1,11 +1,11 @@
 {
-  "version": "1.4.0",
-  "file": "oree-1.4.0.asar",
-  "sha256": "5a40693cb98eb913dfb4c131f9d289b6ea05c7c2b9ae67c7ef2ecc2964fb1256",
+  "version": "1.5.0",
+  "file": "oree-1.5.0.asar",
+  "sha256": "75cec04e3229f5bb8d7fd8047fc5281e3e5266490b1269a60f85ac2c5fa64d4f",
   "boot": 1,
   "notes": [
-    "Tu peux signaler un joueur depuis le menu « … » de votre conversation.",
-    "Tu peux aussi bloquer ou signaler quelqu'un qui t'envoie une demande d'ami.",
-    "Pour l'administrateur : un onglet Modération pour traiter les signalements et bannir."
+    "Orée change de nom et devient Tisombre : une braise (tison) dans l'ombre.",
+    "Nouveau logo : une flamme derrière les montagnes.",
+    "Rien ne change pour ton compte, tes contacts et tes jeux."
   ]
 }

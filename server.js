@@ -1,4 +1,4 @@
-/* Serveur d'Orée : comptes par e-mail, contacts, messages et catalogue de jeux.
+/* Serveur de Tisombre : comptes par e-mail, contacts, messages et catalogue de jeux.
    Aucun mot de passe : on se connecte avec un code à 6 chiffres reçu par e-mail.
    Les codes et les sessions ne sont enregistrés que sous forme d'empreintes. */
 'use strict';
@@ -15,7 +15,7 @@ const CONTACT = process.env.CONTACT_EMAIL || MAIL_FROM;
 const absent = Object.entries({ DATABASE_URL, BREVO_API_KEY, MAIL_FROM }).filter(([, v]) => !v).map(([k]) => k);
 if (absent.length) { console.error('Réglages manquants dans l’hébergeur : ' + absent.join(', ')); process.exit(1); }
 const ADMINS = new Set(ADMIN_ID.toLowerCase().split(/[\s,;]+/).filter((x) => /^[0-9a-f]{32}$/.test(x)));
-if (ADMIN_ID && !ADMINS.size) console.error('ADMIN_ID n’est pas valide : copie l’identifiant complet depuis les réglages d’Orée.');
+if (ADMIN_ID && !ADMINS.size) console.error('ADMIN_ID n’est pas valide : copie l’identifiant complet depuis les réglages de Tisombre.');
 
 const db = new Pool({ connectionString: DATABASE_URL, max: 5, idleTimeoutMillis: 20000, connectionTimeoutMillis: 15000 });
 db.on('error', (e) => console.error('Base de données :', e.message));
@@ -61,9 +61,9 @@ async function mailCode(email, code) {
   const r = await fetch(BREVO_URL, {
     method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'api-key': BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({
-      sender: { name: 'Orée', email: MAIL_FROM }, to: [{ email }], subject: `${show} est ton code Orée`,
-      textContent: `Ton code de connexion Orée : ${show}\n\nIl est valable 10 minutes. Ne le donne à personne.\nSi tu n'as rien demandé, ignore cet e-mail.`,
-      htmlContent: `<!DOCTYPE html><html lang="fr"><body style="margin:0;background:#12302f;font-family:Segoe UI,Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#12302f"><tr><td align="center" style="padding:44px 20px"><table role="presentation" width="100%" style="max-width:460px"><tr><td style="color:#f8f1e2;font-size:22px;font-weight:bold;padding-bottom:26px">Orée</td></tr><tr><td style="color:#f8f1e2;font-size:16px;line-height:1.5">Voici ton code de connexion. Tape-le dans le launcher.</td></tr><tr><td style="padding:24px 0"><span style="display:inline-block;background:#f4c47c;color:#2c1b04;font-size:34px;font-weight:bold;letter-spacing:4px;padding:14px 26px;border-radius:12px">${show}</span></td></tr><tr><td style="color:#c3cfc3;font-size:14px;line-height:1.5">Il est valable 10 minutes. Ne le donne à personne.<br>Si tu n’as rien demandé, ignore cet e-mail.</td></tr></table></td></tr></table></body></html>`
+      sender: { name: 'Tisombre', email: MAIL_FROM }, to: [{ email }], subject: `${show} est ton code Tisombre`,
+      textContent: `Ton code de connexion Tisombre : ${show}\n\nIl est valable 10 minutes. Ne le donne à personne.\nSi tu n'as rien demandé, ignore cet e-mail.`,
+      htmlContent: `<!DOCTYPE html><html lang="fr"><body style="margin:0;background:#12302f;font-family:Segoe UI,Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#12302f"><tr><td align="center" style="padding:44px 20px"><table role="presentation" width="100%" style="max-width:460px"><tr><td style="color:#f8f1e2;font-size:22px;font-weight:bold;padding-bottom:26px">Tisombre</td></tr><tr><td style="color:#f8f1e2;font-size:16px;line-height:1.5">Voici ton code de connexion. Tape-le dans le launcher.</td></tr><tr><td style="padding:24px 0"><span style="display:inline-block;background:#f4c47c;color:#2c1b04;font-size:34px;font-weight:bold;letter-spacing:4px;padding:14px 26px;border-radius:12px">${show}</span></td></tr><tr><td style="color:#c3cfc3;font-size:14px;line-height:1.5">Il est valable 10 minutes. Ne le donne à personne.<br>Si tu n’as rien demandé, ignore cet e-mail.</td></tr></table></td></tr></table></body></html>`
     })
   });
   if (!r.ok) throw new Error(`Brevo a répondu ${r.status} : ${(await r.text()).slice(0, 300)}`);
@@ -276,7 +276,7 @@ const actions = {
 
 async function enter(ws, m) {
   const bye = (msg) => { ws.guest = true; guests.add(ws); raw(ws, msg); raw(ws, { t: 'catalogue', ...catalogue }); };
-  if (typeof m.session !== 'string') return bye({ t: 'error', text: 'Une nouvelle version d’Orée est disponible. Installe-la pour retrouver tes contacts.' });
+  if (typeof m.session !== 'string') return bye({ t: 'error', text: 'Une nouvelle version de Tisombre est disponible. Installe-la pour retrouver tes contacts.' });
   const hash = HEX64.test(m.session) ? sha(m.session) : '';
   const s = hash && await one('update sessions set used_at = now() where hash = $1 returning uid', hash);
   if (!s) return bye({ t: 'expired' });
@@ -301,15 +301,15 @@ try { launcher = JSON.parse(fs.readFileSync(path.join(MAJ, 'info.json'), 'utf8')
 
 /* ---------- Pages ---------- */
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const privacy = `<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Confidentialité d’Orée</title><style>body{margin:0;background:#12302f;color:#f8f1e2;font:17px/1.6 "Segoe UI",sans-serif}main{max-width:680px;margin:auto;padding:56px 22px}h1{font-size:38px;line-height:1.1}h2{font-size:21px;margin:34px 0 6px}a{color:#f4c47c}</style><main><h1>Confidentialité</h1>
-<p>Cette page explique ce qu’Orée garde sur toi, pourquoi, et comment tout effacer.</p>
+const privacy = `<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Confidentialité de Tisombre</title><style>body{margin:0;background:#12302f;color:#f8f1e2;font:17px/1.6 "Segoe UI",sans-serif}main{max-width:680px;margin:auto;padding:56px 22px}h1{font-size:38px;line-height:1.1}h2{font-size:21px;margin:34px 0 6px}a{color:#f4c47c}</style><main><h1>Confidentialité</h1>
+<p>Cette page explique ce que Tisombre garde sur toi, pourquoi, et comment tout effacer.</p>
 <h2>Ce qui est enregistré</h2><p>Ton adresse e-mail, ton pseudo, la date de création de ton compte et de ta dernière connexion, ta liste de contacts, tes demandes d’ami et les joueurs que tu as bloqués. Ton adresse IP est utilisée en mémoire, pendant une journée au plus, pour empêcher les abus.</p>
 <h2>À quoi ça sert</h2><p>Uniquement à faire fonctionner ton compte et tes contacts, et à protéger les joueurs. Il n’y a ni publicité, ni revente, ni lettre d’information. Ton e-mail n’est jamais montré aux autres joueurs ; ton pseudo, ton état et le jeu en cours le sont à tes contacts.</p>
 <h2>Tes messages</h2><p>Un message est gardé sur le serveur seulement si ton contact est hors ligne : il est effacé dès qu’il est remis, ou après 30 jours. Les conversations restent sur vos ordinateurs. Les messages sont chiffrés pendant le transport, mais pas de bout en bout.</p>
 <h2>Signalements et bannissements</h2><p>Si un joueur te signale, l’éditeur reçoit le motif, ton pseudo et, si la personne le choisit, les derniers messages de votre conversation. Un signalement traité est effacé après 180 jours. En cas de bannissement, ton e-mail, ton pseudo et la raison sont gardés pendant toute sa durée, même si le compte est supprimé. Tu peux le contester en écrivant à l’adresse ci-dessous.</p>
 <h2>Combien de temps</h2><p>Tant que ton compte existe. Un compte inutilisé pendant deux ans est supprimé.</p>
-<h2>Qui y a accès</h2><p>L’éditeur d’Orée et ses prestataires techniques : Render (serveur), Neon (base de données) et Brevo (envoi des codes).</p>
-<h2>Tes droits</h2><p>Tu peux supprimer ton compte à tout moment dans Orée : Réglages, puis Supprimer mon compte. L’effacement est immédiat. Pour consulter, corriger ou récupérer tes données, écris à <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. Tu peux aussi t’adresser à l’Autorité de protection des données de ton pays.</p>
+<h2>Qui y a accès</h2><p>L’éditeur de Tisombre et ses prestataires techniques : Render (serveur), Neon (base de données) et Brevo (envoi des codes).</p>
+<h2>Tes droits</h2><p>Tu peux supprimer ton compte à tout moment dans Tisombre : Réglages, puis Supprimer mon compte. L’effacement est immédiat. Pour consulter, corriger ou récupérer tes données, écris à <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. Tu peux aussi t’adresser à l’Autorité de protection des données de ton pays.</p>
 <h2>Âge</h2><p>Il faut avoir au moins 13 ans pour créer un compte, ou l’accord d’un parent si la loi de ton pays demande un âge plus élevé.</p></main></html>`;
 
 const server = http.createServer(async (req, res) => {
@@ -326,7 +326,7 @@ const server = http.createServer(async (req, res) => {
       if (!r) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' }); return res.end(r.data);
     }
-    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Le serveur Orée est en ligne.');
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Le serveur Tisombre est en ligne.');
   } catch (e) { console.error(e.message); res.writeHead(500); res.end(); }
 });
 
@@ -376,5 +376,5 @@ async function clean() {
   }
   const c = await one('select body from catalogue'); if (c) catalogue = c.body;
   await clean(); setInterval(() => clean().catch((e) => console.error(e.message)), 864e5);
-  server.listen(PORT, () => console.log(`Serveur Orée prêt sur le port ${PORT}`));
+  server.listen(PORT, () => console.log(`Serveur Tisombre prêt sur le port ${PORT}`));
 })();
