@@ -7,7 +7,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '').slice(0, 16);
 const ICON = {
-  play: '<path d="M7 4.5v15l12-7.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>', play: '<path d="M7 4.5v15l12-7.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.600 3.500 5.500"/>',
   games: '<path d="M7 8h10a5 5 0 0 1 4.800 6.400l-.6 2.200a2.400 2.400 0 0 1-4.200.9L15.500 15.500h-7L7 17.500a2.400 2.400 0 0 1-4.200-.9l-.6-2.200A5 5 0 0 1 7 8zM8 10.500v3M6.500 12h3M16 11v.01M17.500 13v.01"/>', grid: '<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/>', trash: '<path d="M4 7h16M9.500 7V4h5v3M6.500 7l1 13h9l1-13M10 11v5.500M14 11v5.500"/>', shield: '<path d="M12 3l7.500 3v5.500c0 4.700-3.100 8-7.500 9.500-4.400-1.500-7.500-4.800-7.500-9.500V6z"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/>',
@@ -49,12 +49,20 @@ const has = (g, p) => (g.platforms || 'pc').split(' ').includes(p);
 const local = (g) => has(g, 'local'); // jeu personnel, jamais publié
 const mine = (g) => (mobile ? has(g, 'mobile') : has(g, 'pc') || local(g));
 const link = (g) => (mobile ? g.apk : g.url), ver = (g) => (mobile ? g.apkVersion : g.version);
+/* La rangée du bas : les jeux de cet appareil. Sur PC, l'administrateur y garde aussi ses jeux Android. */
+const shelf = () => S.games.filter((x) => mine(x) || x.id === S.selected || (!mobile && canAdd()));
 const where = (g) => local(g) ? 'Sur ce PC' : [has(g, 'pc') && 'Windows', has(g, 'mobile') && 'Android'].filter(Boolean).join(' et ');
+
+/* ---------- Images et vidéo ---------- */
+/* pics : les images présentes ici ; wants : celles que le jeu devrait avoir, même pas encore téléchargées. */
+const pics = (g) => (g.images?.length ? g.images : g.image ? [g.image] : []);
+const wants = (g) => (g.wantImages?.length ? g.wantImages : pics(g).length ? pics(g) : g.wantImage ? [g.wantImage] : []);
+function setPics(g, want, have) { g.wantImages = want; g.images = want.filter((n) => have.has(n)); g.image = g.images[0] || ''; delete g.wantImage; }
 
 /* ---------- Catalogue ---------- */
 const PUB = ['id', 'name', 'desc', 'genre', 'status', 'scene', 'image', 'url', 'version', 'args', 'platforms', 'apk', 'apkVersion'];
 const buildCat = () => {
-  const games = S.games.filter((g) => g.published && !local(g)).map((g) => Object.fromEntries(PUB.map((k) => [k, g[k] || (k === 'image' ? g.wantImage : '') || ''])));
+  const games = S.games.filter((g) => g.published && !local(g)).map((g) => ({ ...Object.fromEntries(PUB.map((k) => [k, g[k] || ''])), image: wants(g)[0] || '', images: wants(g), video: /^https?:/.test(g.video || '') ? g.video : '' }));
   const ids = new Set(games.map((g) => g.id));
   return { games, news: S.journal.filter((j) => j.published && ids.has(j.gameId)).map(({ id, gameId, title, text, at }) => ({ id, gameId, title, text, at })) };
 };
@@ -72,7 +80,8 @@ function mergeCat(m) {
   const list = m.games.map((r) => {
     let g = before.get(r.id);
     if (!g) { g = { id: r.id, exe: '', image: '', seconds: 0, lastPlayed: 0 }; if (S.catRev && mine(r)) fresh.push(r.name); }
-    const keep = g.image; Object.assign(g, r, { image: keep === r.image ? keep : '', wantImage: r.image, published: true, cat: true });
+    const have = new Set(pics(g)), mine2 = /^local:/.test(g.video || '') && !r.video ? g.video : r.video || '';
+    Object.assign(g, r, { video: mine2, published: true, cat: true }); setPics(g, r.images?.length ? r.images : r.image ? [r.image] : [], have);
     if (!SCENES[g.scene]) g.scene = 'vallee';
     return g;
   });
@@ -89,8 +98,15 @@ function mergeCat(m) {
   if (!dlg.open || !admin) draw();
 }
 async function getImages() {
+  if (!server()) return;
   const base = serverUrl()?.replace(/^ws/, 'http'); let got = false;
-  for (const g of S.games) if (g.wantImage && g.image !== g.wantImage && await sys.fetchImage({ base, name: g.wantImage })) { g.image = g.wantImage; got = true; }
+  // D'abord l'image principale de chaque jeu, puis toutes celles du jeu ouvert.
+  const todo = S.games.map((g) => [g, wants(g).slice(0, 1)]); if (game()) todo.push([game(), wants(game())]);
+  for (const [g, list] of todo) {
+    const have = new Set(pics(g)); let more = false;
+    for (const name of list) if (!have.has(name) && await sys.fetchImage({ base, name })) { have.add(name); more = true; }
+    if (more) { setPics(g, wants(g), new Set([...have, ...pics(g)])); got = true; } // un autre passage a pu en ajouter entre-temps
+  }
   if (got) { save(); draw(); }
 }
 
@@ -99,8 +115,8 @@ function toast(text) {
   while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
   setTimeout(() => d.remove(), 5200);
 }
-const imgUrl = (g) => (mobile ? '/img/' : 'oree-img://img/') + encodeURIComponent(g.image);
-const cover = (g, w, h) => `background-image:url('${g.image ? imgUrl(g) : sceneThumb(g.scene, g.id, w, h)}')`;
+const imgUrl = (name) => (mobile ? '/img/' : 'oree-img://img/') + encodeURIComponent(name);
+const cover = (g, w, h) => `background-image:url('${g.image ? imgUrl(g.image) : sceneThumb(g.scene, g.id, w, h)}')`;
 function played(s) { if (!s) return 'Jamais lancé'; if (s < 60) return 'Moins d’une minute'; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; }
 const day = (t) => new Date(t).toLocaleDateString('fr-BE', { day: 'numeric', month: 'long', year: 'numeric' });
 const clock = (t) => new Date(t).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
@@ -114,7 +130,7 @@ function setWorld(force) {
   if (mobile) sys.theme((SCENES[game()?.scene] || SCENES.vallee).deep);
   const g = game(), type = g ? g.scene : 'vallee', seed = g ? g.id : 'accueil', T = SCENES[type] || SCENES.vallee;
   for (const [k, v] of [['--deep', T.deep], ['--panel', T.panel], ['--ink', T.ink], ['--soft', T.soft], ['--accent', T.accent], ['--on', T.on]]) document.documentElement.style.setProperty(k, v);
-  const photo = $('#photo'); photo.hidden = !(g && g.image); if (g && g.image) photo.src = imgUrl(g);
+  showMedia(g);
   const r = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r), key = [type, seed, w, h, g && g.image].join();
   if (key === sceneKey) return;
   const changed = sceneKey && !force; sceneKey = key;
@@ -124,11 +140,50 @@ function setWorld(force) {
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (document.hidden || calm.matches || !scene || view !== 'jeux' || running.size || now - last < 30 || !$('#photo').hidden) return;
+  if (document.hidden || calm.matches || !scene || view !== 'jeux' || running.size || now - last < 30 || media.shown) return;
   last = now; px += (tx - px) * .06; py += (ty - py) * .06;
   paintScene(pen, scene, now / 1000, px, py);
 }
 addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; });
+/* Les images du jeu défilent en fond ; s'il y a une vidéo, elle les remplace dès qu'elle est prête. */
+const media = { key: null, list: [], i: 0, side: 0, shown: false, film: false, paused: false }, slides = [...document.querySelectorAll('.slide')], reel = $('#film');
+function showMedia(g) {
+  const list = g ? pics(g) : [], key = [g?.id, list.join(), g?.video || ''].join('|');
+  if (key === media.key) return playMedia();
+  const same = media.game === g?.id && !media.film; // de nouvelles images viennent d'arriver
+  Object.assign(media, { key, list, game: g?.id, film: false, shown: list.length > 0 }); if (!same) { media.i = 0; media.paused = false; }
+  reel.classList.remove('on'); reel.removeAttribute('src'); reel.load();
+  if (list.length) slideTo(Math.min(media.i, list.length - 1)); else for (const s of slides) s.classList.remove('on', 'top');
+  if (g?.video && !calm.matches) loadFilm(g.video, key);
+}
+async function slideTo(i) {
+  const key = media.key, el = slides[media.side ^ 1]; media.i = i; media.at = performance.now(); drawSlides();
+  el.style.transition = 'none'; el.classList.remove('on', 'top'); void el.offsetWidth; el.style.transition = '';
+  el.src = imgUrl(media.list[i]); try { await el.decode(); } catch { return; }
+  if (key !== media.key || media.i !== i) return;
+  // La nouvelle image apparaît par-dessus l'ancienne, qui ne part qu'une fois cachée.
+  const old = slides[media.side]; old.classList.remove('top'); el.classList.add('on', 'top'); media.side ^= 1;
+  setTimeout(() => { if (!old.classList.contains('top')) old.classList.remove('on'); }, 1300);
+}
+async function loadFilm(url, key) {
+  let src = url;
+  if (mobile) { if (await sys.metered()) return; } // pas de vidéo sur les données mobiles
+  else if (sys) { const n = await sys.video(url); if (!n) return; src = 'oree-img://film/' + encodeURIComponent(n); }
+  if (key !== media.key) return;
+  reel.src = src;
+}
+reel.addEventListener('canplay', () => { if (!reel.getAttribute('src') || media.film) return; media.film = media.shown = true; reel.classList.add('on'); drawSlides(); playMedia(); });
+reel.addEventListener('error', () => { if (!reel.getAttribute('src')) return; media.film = false; media.shown = media.list.length > 0; reel.classList.remove('on'); drawSlides(); });
+const awake = () => !document.hidden && view === 'jeux' && !running.size && !media.paused;
+function playMedia() { if (media.film && awake()) reel.play().catch(() => {}); else reel.pause(); }
+document.addEventListener('visibilitychange', playMedia);
+setInterval(() => { if (!media.film && media.list.length > 1 && awake() && !calm.matches && !dlg.open && performance.now() - media.at > 6500) slideTo((media.i + 1) % media.list.length); }, 500);
+function drawSlides() {
+  const box = $('#slides'); if (!box) return;
+  const many = !media.film && media.list.length > 1; box.hidden = !many && !media.film; if (box.hidden) return;
+  const label = media.film ? 'la vidéo' : 'le défilement';
+  box.innerHTML = `<button class="stop" data-do="pause" aria-label="${media.paused ? 'Reprendre' : 'Arrêter'} ${label}" title="${media.paused ? 'Reprendre' : 'Arrêter'} ${label}">${ico(media.paused ? 'play' : 'pause')}</button>` + (many ? media.list.map((_, i) => `<button class="dot" data-do="slide" data-i="${i}" aria-label="Image ${i + 1} sur ${media.list.length}" ${i === media.i ? 'aria-current="true"' : ''}></button>`).join('') : '');
+}
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => setWorld(true), 160); });
 
 /* ---------- Barre ---------- */
@@ -189,8 +244,8 @@ function heroHtml() {
   const note = S.journal.filter((j) => j.gameId === g.id).sort((a, b) => b.at - a.at)[0];
   return `<section class="hero"><div class="pitch"><h1>${esc(g.name)}</h1>${g.desc ? `<p class="lead">${esc(g.desc)}</p>` : ''}
     <div class="facts"><b>${local(g) ? 'Sur ce PC' : esc(g.status)}</b>${!local(g) && sys && isAdmin() ? `<span>${g.published ? 'Visible par les joueurs' : 'Brouillon, visible par toi seul'}</span>` : ''}${g.genre ? `<span>${esc(g.genre)}</span>` : ''}${ver(g) ? `<span>Version ${esc(ver(g))}</span>` : ''}${canAdd() && has(g, 'mobile') ? `<span>${where(g)}</span>` : ''}<span>${mobile || (g.lastPlayed && !g.seconds) ? (g.lastPlayed ? 'Lancé le ' + day(g.lastPlayed) : 'Jamais lancé') : (g.seconds ? 'Temps de jeu : ' : '') + played(g.seconds)}</span>${note ? `<span>Journal : ${esc(note.title)}</span>` : ''}</div>
-    <div class="act" id="act">${mainAction(g)}${canEdit(g) ? `<button class="btn sq" data-do="edit" aria-label="Modifier ${esc(g.name)}" title="Modifier">${ico('edit')}</button><button class="btn sq" data-do="delete" data-id="${g.id}" aria-label="Supprimer ${esc(g.name)}" title="Supprimer">${ico('trash')}</button>` : g.installed ? `<button class="btn sq" data-do="files" aria-label="Fichiers de ${esc(g.name)}" title="Fichiers du jeu">${ico('folder')}</button>` : ''}${canAdd() && !local(g) ? `<button class="btn sq" data-do="note" aria-label="Écrire dans le journal" title="Écrire dans le journal">${ico('book')}</button>` : ''}</div></div>
-    <div class="dock" id="dock">${S.games.filter((x) => mine(x) || x.id === g.id).map((x) => `<button class="tile" data-do="select" data-id="${x.id}" ${x.id === g.id ? 'aria-current="true"' : ''}><span class="pic" style="${cover(x, 416, 234)}"></span><span>${esc(x.name)}</span></button>`).join('')}
+    <div class="act" id="act">${mainAction(g)}${canEdit(g) ? `<button class="btn sq" data-do="edit" aria-label="Modifier ${esc(g.name)}" title="Modifier">${ico('edit')}</button><button class="btn sq" data-do="delete" data-id="${g.id}" aria-label="Supprimer ${esc(g.name)}" title="Supprimer">${ico('trash')}</button>` : g.installed ? `<button class="btn sq" data-do="files" aria-label="Fichiers de ${esc(g.name)}" title="Fichiers du jeu">${ico('folder')}</button>` : ''}${canAdd() && !local(g) ? `<button class="btn sq" data-do="note" aria-label="Écrire dans le journal" title="Écrire dans le journal">${ico('book')}</button>` : ''}</div><div class="slides" id="slides" hidden></div></div>
+    <div class="dock" id="dock">${shelf().map((x) => `<button class="tile" data-do="select" data-id="${x.id}" ${x.id === g.id ? 'aria-current="true"' : ''}><span class="pic" style="${cover(x, 416, 234)}"></span><span>${esc(x.name)}</span></button>`).join('')}
     ${canAdd() ? `<button class="tile" data-do="add"><span class="pic plus">${ico('plus')}</span><span>Ajouter un jeu</span></button>` : ''}</div></section>`;
 }
 function gridHtml() {
@@ -220,7 +275,7 @@ function draw() {
   if (view === 'moderation' && !(isAdmin() && session)) view = 'jeux';
   if (!game() || !(mine(game()) || canAdd())) S.selected = (S.games.find(mine) || (canAdd() && S.games[0]) || { id: null }).id;
   const x = $('#dock')?.scrollLeft; setWorld(); document.body.classList.toggle('plain', view !== 'jeux');
-  $('#view').innerHTML = pages[view](); drawBar(); drawPeople();
+  $('#view').innerHTML = pages[view](); drawSlides(); playMedia(); drawBar(); drawPeople();
   if (x != null && $('#dock')) $('#dock').scrollLeft = x;
 }
 const redrawAct = () => { const g = game(); if (view === 'jeux' && g && $('#act')) { const keep = [...$('#act').querySelectorAll('.sq')]; $('#act').innerHTML = mainAction(g); $('#act').append(...keep); } };
@@ -363,14 +418,18 @@ function ask(title, text, ok, fn) { open(`<h2>${esc(title)}</h2><p>${esc(text)}<
 
 function editGame(id) {
   const g = (id && game(id)) || { name: '', desc: '', genre: '', status: STATUS[0], scene: Object.keys(SCENES)[S.games.length % 6], image: '', exe: '', args: '', url: '', version: '' };
-  let image = g.image;
+  let images = [...pics(g)], extra = wants(g).filter((n) => !images.includes(n)); // extra : images pas encore téléchargées ici
   const pub = sys && isAdmin(), pc = id ? has(g, 'pc') : !mobile, own = !!id && local(g), phone = id ? has(g, 'mobile') : mobile;
   open(`<h2>${id ? 'Modifier le jeu' : 'Ajouter un jeu'}</h2>
   <div class="two"><label>Nom du jeu<input name="name" required maxlength="60" value="${esc(g.name)}" autofocus></label>
    <div class="two" style="gap:12px"><label data-on="onPc onMobile">État<select name="status">${STATUS.map((s) => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Genre<input name="genre" maxlength="30" value="${esc(g.genre)}" placeholder="Survie, aventure…"></label></div>
    <label class="span">En une ou deux phrases<textarea name="desc" maxlength="260">${esc(g.desc)}</textarea></label></div>
   <div><strong>Décor</strong><div class="worlds">${Object.entries(SCENES).map(([k, s]) => `<label><input type="radio" name="scene" value="${k}" ${k === g.scene ? 'checked' : ''}><span style="background-image:url('${sceneThumb(k, id || 'choix', 240, 150)}')"></span>${s.label}</label>`).join('')}</div>
-   ${sys && !mobile ? `<div class="pick" style="margin-top:12px;align-items:center"><button type="button" class="btn" id="pimg">Utiliser ma propre image</button><button type="button" class="btn" id="dimg" ${image ? '' : 'hidden'}>Revenir au décor</button><span class="hint" id="himg">${image ? 'Ton image remplace le décor.' : ''}</span></div>` : ''}</div>
+</div>
+  <div><strong>Images et vidéo</strong><p class="hint">${mobile ? 'Les images s’ajoutent depuis le PC.' : 'Une image remplace le décor. À partir de deux, elles défilent en fond ; la première sert aussi de vignette. Huit au maximum.'}</p>
+   ${sys && !mobile ? '<div class="shots" id="shots"></div>' : ''}
+   <label style="margin-top:14px">Vidéo en fond</label><div class="pick"><input id="fvideo" name="video" aria-label="Vidéo en fond" value="${esc(g.video)}" placeholder="Facultatif : https://…/video.mp4">${sys && !mobile ? '<button type="button" class="btn" id="pvideo">Parcourir</button>' : ''}</div>
+   <p class="hint">Un fichier MP4 ou WebM, sans le son, qui remplace les images. Pour un jeu publié, il faut un lien en ligne. L’idéal : moins de 30 secondes et de 50 Mo.</p></div>
   <div><strong>Appareils</strong><div class="act" style="margin-top:4px;gap:4px 24px"><label class="check"><input type="checkbox" name="onPc" ${pc ? 'checked' : ''}>Windows</label><label class="check"><input type="checkbox" name="onMobile" ${phone ? 'checked' : ''}>Android</label>${mobile ? '' : `<label class="check"><input type="checkbox" name="onLocal" ${own ? 'checked' : ''}>Déjà sur ce PC</label>`}</div>
    <p class="hint" data-on="onLocal">Pour un jeu qui ne vient pas de Tisombre, comme Battlefield. Il reste dans ta bibliothèque à toi : les joueurs ne le voient pas.</p></div>
   ${mobile ? '' : `<div class="two" data-on="onPc onLocal"><div><label for="fexe">Fichier du jeu</label><div class="pick"><input id="fexe" name="exe" value="${esc(g.exe)}" placeholder="Pas encore relié"><button type="button" class="btn" id="pexe" ${sys ? '' : 'disabled'}>Parcourir</button></div><p class="hint" data-on="onPc">Le .exe créé par ton moteur de jeu. Tu peux le relier plus tard.</p><p class="hint" data-on="onLocal">Choisis ton jeu dans la liste ci-dessous, ou son .exe avec Parcourir.</p></div>
@@ -386,10 +445,14 @@ function editGame(id) {
     d.platforms = d.onLocal ? 'local' : [d.onPc && 'pc', d.onMobile && 'mobile'].filter(Boolean).join(' '); delete d.onPc; delete d.onMobile; delete d.onLocal;
     if (!d.platforms) return toast('Choisis au moins un appareil.');
     if (d.platforms === 'local') { if (!d.exe) return toast('Choisis le jeu à lancer, dans la liste ou avec Parcourir.'); Object.assign(d, { url: '', apk: '', version: '', apkVersion: '' }); delete d.published; }
+    d.video = (d.video ?? g.video ?? '').trim();
+    if (/youtu\.?be|vimeo\.com|dailymotion/i.test(d.video)) return toast('Il faut un lien direct vers un fichier .mp4 ou .webm, pas une page YouTube.');
+    if (d.video && !/^(https:\/\/|local:|http:\/\/(localhost|127\.0\.0\.1)[:/])/i.test(d.video)) return toast('Le lien de la vidéo doit commencer par https://');
+    if (pub && d.published && d.platforms !== 'local' && /^local:/.test(d.video)) return toast('Cette vidéo est seulement sur ton PC. Pour les joueurs, mets-la en ligne et colle son lien.');
     if (pub && d.published && [d.url, d.apk].some((u) => u && !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(u))) return toast('Pour les joueurs, le lien de téléchargement doit commencer par https://');
-    if (pub) d.published = !!d.published && d.platforms !== 'local'; d.wantImage = image;
-    if (id) { Object.assign(g, d, { image, sample: false }); if (g.installed && !g.exe) g.exe = g.installed.exe || ''; }
-    else { const n = { id: uid(), seconds: 0, lastPlayed: 0, ...d, image }; S.games.push(n); S.selected = n.id; view = 'jeux'; }
+    if (pub) d.published = !!d.published && d.platforms !== 'local'; setPics(d, [...images, ...extra], new Set(images));
+    if (id) { Object.assign(g, d, { sample: false }); delete g.wantImage; if (g.installed && !g.exe) g.exe = g.installed.exe || ''; }
+    else { const n = { id: uid(), seconds: 0, lastPlayed: 0, ...d }; S.games.push(n); S.selected = n.id; view = 'jeux'; }
     save(); publish(); dlg.close(); draw(); toast(id ? 'Modifications enregistrées.' : `${d.name} est dans ta bibliothèque.`);
   });
   const boxes = [...dlg.querySelectorAll('[name=onPc],[name=onMobile],[name=onLocal]')];
@@ -415,9 +478,16 @@ function editGame(id) {
   $('#fsearch').onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault(); };
   $('#found').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const x = found[b.dataset.n], n = $('[name=name]', dlg); $('#fexe').value = x.exe; $('#fargs').value = x.args; if (!n.value.trim() || found.some((f) => f.name === n.value)) n.value = x.name; search(); };
   $('#pexe').onclick = async () => { const p = await sys.pickExe(); if (p) $('#fexe').value = p; };
-  const mark = () => { $('#dimg').hidden = !image; $('#himg').textContent = image ? 'Ton image remplace le décor.' : ''; };
-  $('#pimg').onclick = async () => { try { const p = await sys.pickImage(); if (p) { image = p; mark(); } } catch (e) { toast(e.message.replace(/^.*Error: /, '')); } };
-  $('#dimg').onclick = () => { image = ''; mark(); };
+  const shots = () => { $('#shots').innerHTML = images.map((n, i) => `<div style="background-image:url('${imgUrl(n)}')"><button type="button" class="first" data-first="${i}" aria-label="Mettre l’image ${i + 1} en premier" title="Mettre en premier">${i ? '' : '<b>Principale</b>'}</button><button type="button" class="off" data-off="${i}" aria-label="Retirer l’image ${i + 1}" title="Retirer">${ico('x')}</button></div>`).join('') + (images.length + extra.length < 8 ? `<button type="button" class="more" id="pimg">${ico('plus')}Ajouter des images</button>` : ''); };
+  shots();
+  $('#shots').onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.off) images.splice(+b.dataset.off, 1);
+    else if (b.dataset.first) images.unshift(...images.splice(+b.dataset.first, 1));
+    else try { const l = await sys.pickImage(); if (l) { const room = 8 - images.length - extra.length; if (l.length > room) toast('Un jeu peut avoir huit images au maximum.'); images.push(...l.slice(0, room)); } } catch (x) { toast(x.message.replace(/^.*Error: /, '')); }
+    if ($('#shots')) shots();
+  };
+  $('#pvideo').onclick = async () => { try { const v = await sys.pickVideo(); if (v) $('#fvideo').value = v; } catch (x) { toast(x.message.replace(/^.*Error: /, '')); } };
 }
 function editNote(id) {
   const j = S.journal.find((x) => x.id === id) || { gameId: S.selected, title: '', text: '' };
@@ -510,8 +580,8 @@ const act = {
   closeReport(b) { b.disabled = true; say({ t: 'closeReport', id: b.dataset.id }); },
   unban: (b) => { const { id } = b.dataset; ask('Lever le bannissement ?', 'Ce joueur pourra se reconnecter tout de suite.', 'Lever le bannissement', () => say({ t: 'unban', uid: id })); },
   settings, win: (b) => sys.window(b.dataset.v), close: () => dlg.close(),
-  select(b) { if (S.selected === b.dataset.id) return; S.selected = b.dataset.id; save(); draw(); const t = $('#dock [aria-current]'); t?.focus({ preventScroll: true }); t?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); },
-  open(b) { S.selected = b.dataset.id; view = 'jeux'; save(); draw(); },
+  select(b) { if (S.selected === b.dataset.id) return; S.selected = b.dataset.id; save(); draw(); if (sys) getImages(); const t = $('#dock [aria-current]'); t?.focus({ preventScroll: true }); t?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); },
+  open(b) { S.selected = b.dataset.id; view = 'jeux'; save(); draw(); if (sys) getImages(); },
   add: () => editGame(), edit: () => editGame(S.selected), link: () => editGame(S.selected), note: (b) => editNote(b.dataset.id),
   delete(b) { const g = game(b.dataset.id); if (progress[g.id]) return toast('Annule d’abord l’installation en cours.'); ask(`Supprimer ${g.name} ?`, (sys && g.published ? 'Le jeu disparaît aussi du launcher des joueurs. ' : '') + 'Le jeu et ses notes de journal quittent le launcher. Les fichiers du jeu restent sur ton ordinateur.', 'Supprimer', () => { S.games = S.games.filter((x) => x !== g); S.journal = S.journal.filter((j) => j.gameId !== g.id); save(); publish(); draw(); }); },
   delnote(b) { S.journal = S.journal.filter((j) => j.id !== b.dataset.id); save(); publish(); dlg.close(); draw(); },
@@ -539,6 +609,8 @@ const act = {
   addfriend() {
     open(`<h2>Ajouter un contact</h2><div><strong>Ton code</strong><div class="code" style="margin-top:6px"><span id="mycode">${esc(myCode)}</span><button type="button" class="btn" data-do="copy">Copier</button></div><p class="hint">Envoie-le à un ami : il pourra t’ajouter.</p></div><label>Le code de ton ami<input name="code" required placeholder="Pseudo#1A2B3C4D" autocomplete="off" autofocus></label>${ends('Envoyer la demande')}`, false, (d) => { if (sys) say({ t: 'add', code: d.code }); else toast('Les demandes partent depuis l’application Windows.'); dlg.close(); });
   },
+  pause() { media.paused = !media.paused; media.at = performance.now(); drawSlides(); playMedia(); },
+  slide(b) { slideTo(+b.dataset.i); },
   files() { const g = game(); if (mobile) return act.uninstall({ dataset: { id: g.id } }); open(`<h2>${esc(g.name)}</h2><p class="hint" style="font-size:15px">Installé dans ${esc(g.installed.dir)}</p>${ends('Ouvrir le dossier', `<button type="button" class="btn bad" data-do="uninstall" data-id="${g.id}">Désinstaller</button>`)}`, false, () => { sys.reveal(g.exe || g.installed.dir); dlg.close(); }); },
   async copyid() { try { await copy(adminId()); toast('Identifiant copié.'); } catch { getSelection().selectAllChildren($('#adminid')); toast('Copie bloquée : l’identifiant est sélectionné, fais Ctrl+C.'); } },
   async copy() { try { await copy(myCode); toast('Code copié.'); } catch { getSelection().selectAllChildren($('#mycode')); toast('Copie bloquée : le code est sélectionné, fais Ctrl+C.'); } }
@@ -554,9 +626,9 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => { if (e.target.id === 'say') drafts[chatWith] = e.target.value; if (e.target.id === 'search') { search = e.target.value; $('#grid').innerHTML = gridHtml(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'filter') { filter = e.target.value; $('#grid').innerHTML = gridHtml(); } if (e.target.id === 'mystatus') { S.profile.status = e.target.value; save(); pushStatus(); drawPeople(); } });
 document.addEventListener('keydown', (e) => {
-  if (view !== 'jeux' || dlg.open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || !/^Arrow(Left|Right)$/.test(e.key) || S.games.length < 2) return;
-  e.preventDefault(); const i = S.games.findIndex((g) => g.id === S.selected), n = S.games.length;
-  act.select({ dataset: { id: S.games[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n].id } });
+  if (view !== 'jeux' || dlg.open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || !/^Arrow(Left|Right)$/.test(e.key) || shelf().length < 2) return;
+  e.preventDefault(); const l = shelf(), i = l.findIndex((g) => g.id === S.selected), n = l.length;
+  act.select({ dataset: { id: l[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n].id } });
 });
 dlg.addEventListener('close', () => { if (login && !dlg.open) login = null; });
 dlg.addEventListener('cancel', (e) => { if (!S.profile.name && !(sys && server())) e.preventDefault(); });

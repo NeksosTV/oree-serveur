@@ -9,7 +9,7 @@ if (window.TisombreAndroid) {
   window.oree = {
     mobile: true,
     boot: call('boot'), session: call('session'), install: call('install'), cancelInstall: call('cancelInstall'), launch: call('launch'), uninstall: call('uninstall'),
-    hasApp: call('hasApp'), finished: call('finished'), fetchImage: call('fetchImage'), readImage: call('readImage'), checkUpdate: call('checkUpdate'), applyUpdate: call('applyUpdate'), copy: call('copy'),
+    hasApp: call('hasApp'), finished: call('finished'), fetchImage: call('fetchImage'), readImage: call('readImage'), metered: call('metered'), checkUpdate: call('checkUpdate'), applyUpdate: call('applyUpdate'), copy: call('copy'),
     save: (state) => window.TisombreAndroid.save(JSON.stringify(state)), theme: (color) => window.TisombreAndroid.theme(color),
     on: (channel, fn) => heard.set(channel, fn),
     window: () => {}, loginItem: none, pickExe: none, pickImage: none, pickDir: none, reveal: none

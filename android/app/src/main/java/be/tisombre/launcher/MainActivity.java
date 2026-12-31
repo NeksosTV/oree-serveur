@@ -117,6 +117,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(false); // vidéos de fond, toujours muettes
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG); // jamais dans la version des joueurs
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebViewClient(new Pages());
@@ -201,6 +202,7 @@ public class MainActivity extends Activity {
             case "hasApp": return present(String.valueOf(arg));
             case "fetchImage": return fetchImage(o.optString("name"));
             case "readImage": return readImage(String.valueOf(arg));
+            case "metered": return ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).isActiveNetworkMetered();
             case "launch": return launch(o.optString("exe"));
             case "cancelInstall": cancelled.add(String.valueOf(arg)); return JSONObject.NULL;
             case "install": installGame(id, o); return LATER;

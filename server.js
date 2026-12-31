@@ -119,9 +119,14 @@ async function tellAdmins() { const on = [...ADMINS].filter((a) => live.has(a));
 /* ---------- Catalogue ---------- */
 let catalogue = { rev: 0, games: [], news: [] };
 const httpsOnly = (v) => { try { const u = new URL(v); return u.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(u.hostname) ? u.toString() : ''; } catch { return ''; } };
-const cleanGame = (g) => ({ id: g.id, name: str(g.name, 60), desc: str(g.desc, 260), genre: str(g.genre, 30), status: str(g.status, 20), scene: str(g.scene, 20), image: IMG.test(g.image) ? g.image : '', url: httpsOnly(g.url), version: str(g.version, 20), args: str(g.args, 300), platforms: ['pc', 'mobile', 'pc mobile'].includes(g.platforms) ? g.platforms : 'pc', apk: httpsOnly(g.apk), apkVersion: str(g.apkVersion, 20) });
+const cleanGame = (g) => {
+  // Un ancien launcher ne connaît ni la galerie ni la vidéo : on garde alors ce qui était publié.
+  const was = catalogue.games.find((x) => x.id === g.id) || {}, list = (Array.isArray(g.images) ? g.images : g.image === was.image ? was.images || [] : []).filter((n) => IMG.test(n)).slice(0, 8);
+  return { images: list, video: g.video === undefined ? was.video || '' : httpsOnly(g.video), ...baseGame(g) };
+};
+const baseGame = (g) => ({ id: g.id, name: str(g.name, 60), desc: str(g.desc, 260), genre: str(g.genre, 30), status: str(g.status, 20), scene: str(g.scene, 20), image: IMG.test(g.image) ? g.image : '', url: httpsOnly(g.url), version: str(g.version, 20), args: str(g.args, 300), platforms: ['pc', 'mobile', 'pc mobile'].includes(g.platforms) ? g.platforms : 'pc', apk: httpsOnly(g.apk), apkVersion: str(g.apkVersion, 20) });
 const cleanNews = (n) => ({ id: n.id, gameId: str(n.gameId, 40), title: str(n.title, 80), text: str(n.text, 4000), at: Number(n.at) || Date.now() });
-const usedImages = () => [...new Set(catalogue.games.map((g) => g.image).filter(Boolean))];
+const usedImages = () => [...new Set(catalogue.games.flatMap((g) => [g.image, ...(g.images || [])]).filter(Boolean))];
 async function missingImages() {
   const have = new Set((await q('select name from images')).map((r) => r.name));
   return usedImages().filter((i) => !have.has(i));

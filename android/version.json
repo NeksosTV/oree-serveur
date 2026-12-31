@@ -1,1 +1,1 @@
-{ "version": "1.1.0", "notes": ["Un bouton pour supprimer un jeu, juste à côté du crayon (administrateur).", "Les jeux d’exemple ont disparu."] }
+{ "version": "1.2.0", "notes": ["Les images d’un jeu défilent en fond.", "Un jeu peut avoir une vidéo en fond, lue seulement en Wi-Fi."] }
