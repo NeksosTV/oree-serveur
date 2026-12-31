@@ -1,9 +1,8 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "notes": [
-    "Les images d’un jeu défilent en fond.",
-    "Un jeu peut avoir une vidéo en fond, lue seulement en Wi-Fi."
+    "Les images d’un jeu défilent même si les animations du téléphone sont désactivées."
   ],
-  "file": "tisombre-1.2.0.apk",
-  "sha256": "34d16814a38553b63cf7874e5ea781a96023502c7ed21af18d44bbb0e4472731"
+  "file": "tisombre-1.2.1.apk",
+  "sha256": "be00b4582141892b5b5b02353b523234457cb91516fda435d903b9c26dd34c9c"
 }
