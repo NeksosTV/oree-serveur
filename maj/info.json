@@ -1,9 +1,11 @@
 {
-  "version": "1.3.0",
-  "file": "oree-1.3.0.asar",
-  "sha256": "5832805620ba0f292bb128c031705c2eb0e72da82852d24d0c633aefb79eba0c",
+  "version": "1.4.0",
+  "file": "oree-1.4.0.asar",
+  "sha256": "5a40693cb98eb913dfb4c131f9d289b6ea05c7c2b9ae67c7ef2ecc2964fb1256",
   "boot": 1,
   "notes": [
-    "Le launcher se met à jour tout seul."
+    "Tu peux signaler un joueur depuis le menu « … » de votre conversation.",
+    "Tu peux aussi bloquer ou signaler quelqu'un qui t'envoie une demande d'ami.",
+    "Pour l'administrateur : un onglet Modération pour traiter les signalements et bannir."
   ]
 }

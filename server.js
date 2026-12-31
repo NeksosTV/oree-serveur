@@ -33,7 +33,9 @@ create table if not exists blocks (uid text not null references accounts on dele
 create table if not exists inbox (n bigserial primary key, target text not null references accounts on delete cascade, sender text not null references accounts on delete cascade, id text not null, text text not null, at timestamptz not null default now());
 create index if not exists inbox_target on inbox (target);
 create table if not exists catalogue (only_one boolean primary key default true check (only_one), rev bigint not null, body jsonb not null);
-create table if not exists images (name text primary key, data bytea not null);`;
+create table if not exists images (name text primary key, data bytea not null);
+create table if not exists reports (id bigserial primary key, reporter text references accounts on delete set null, target text not null references accounts on delete cascade, reason text not null, details text not null, messages jsonb not null, at timestamptz not null default now(), closed_at timestamptz);
+create table if not exists bans (email text primary key, uid text not null, name text not null, reason text not null, until timestamptz, at timestamptz not null default now());`;
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const codeHash = (email, code) => crypto.createHmac('sha256', BREVO_API_KEY).update(email + '|' + code).digest('hex');
@@ -100,6 +102,20 @@ async function unlink(a, b) {
   await q('delete from requests where (sender = $1 and target = $2) or (sender = $2 and target = $1)', a, b);
 }
 
+/* ---------- Modération ---------- */
+const REASONS = ['Insultes ou harcèlement', 'Menaces', 'Contenu choquant ou haineux', 'Arnaque ou spam', 'Pseudo inapproprié', 'Autre'];
+const banOf = (email) => one('select reason, until from bans where email = $1 and (until is null or until > now())', email);
+const banMsg = (b) => ({ t: 'banned', reason: b.reason, until: b.until ? +new Date(b.until) : null, contact: CONTACT });
+async function moderation() {
+  const [reports, bans] = await Promise.all([
+    q(`select r.id::text, r.reason, r.details, r.messages, r.at, t.uid, t.name, p.name as reporter, (select count(*)::int from reports x where x.target = r.target) as total
+       from reports r join accounts t on t.uid = r.target left join accounts p on p.uid = r.reporter where r.closed_at is null order by r.id desc limit 200`),
+    q('select uid, name, reason, until, at from bans where until is null or until > now() order by at desc limit 200')
+  ]);
+  return { t: 'moderation', reports: reports.map((r) => ({ ...r, code: codeOf(r), at: +new Date(r.at) })), bans: bans.map((b) => ({ ...b, until: b.until ? +new Date(b.until) : null, at: +new Date(b.at) })) };
+}
+async function tellAdmins() { const on = [...ADMINS].filter((a) => live.has(a)); if (on.length) { const m = await moderation(); for (const a of on) send(a, m); } }
+
 /* ---------- Catalogue ---------- */
 let catalogue = { rev: 0, games: [], news: [] };
 const httpsOnly = (v) => { try { const u = new URL(v); return u.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(u.hostname) ? u.toString() : ''; } catch { return ''; } };
@@ -135,6 +151,8 @@ const auth = {
     const row = await one('update codes set tries = tries + 1 where email = $1 and tries < 6 and expires_at > now() returning hash', email);
     if (!row) return bad('code', 'Ce code n’est plus valable. Demande-en un nouveau.');
     if (code.length !== 6 || !crypto.timingSafeEqual(Buffer.from(row.hash), Buffer.from(codeHash(email, code)))) return bad('code', 'Ce code n’est pas le bon. Vérifie l’e-mail le plus récent.');
+    const ban = await banOf(email);
+    if (ban) { await q('delete from codes where email = $1', email); return raw(ws, banMsg(ban)); }
     let acc = await one('select * from accounts where email = $1', email);
     if (!acc) {
       const name = cleanName(m.name);
@@ -202,6 +220,34 @@ const actions = {
     }
     reply({ t: 'sent', id, to: m.to });
   },
+  async report(uid, m, reply) {
+    if (!isUid(m.uid) || m.uid === uid || !(await one('select 1 from accounts where uid = $1', m.uid))) return;
+    if (!allow('report|' + uid, 10, 864e5)) return reply({ t: 'error', text: 'Tu as déjà envoyé beaucoup de signalements aujourd’hui. Réessaie demain.' });
+    const messages = (Array.isArray(m.messages) ? m.messages : []).slice(-20).map((x) => ({ mine: !!x?.mine, text: str(x?.text, 2000), at: Number(x?.at) || 0 }));
+    // Un seul signalement ouvert par joueur et par personne : le nouveau remplace l'ancien.
+    await q('delete from reports where reporter = $1 and target = $2 and closed_at is null', uid, m.uid);
+    await q('insert into reports (reporter, target, reason, details, messages) values ($1, $2, $3, $4, $5)', uid, m.uid, REASONS.includes(m.reason) ? m.reason : 'Autre', str(m.details, 1000).trim(), JSON.stringify(messages));
+    reply({ t: 'info', text: 'Merci, ton signalement est envoyé. Le joueur n’en est pas informé.' }); await tellAdmins();
+  },
+  async closeReport(uid, m) {
+    if (!ADMINS.has(uid) || !/^\d{1,15}$/.test(m.id)) return;
+    await q('update reports set closed_at = now() where id = $1 and closed_at is null', m.id); await tellAdmins();
+  },
+  async ban(uid, m, reply) {
+    if (!ADMINS.has(uid) || !isUid(m.uid)) return;
+    if (ADMINS.has(m.uid)) return reply({ t: 'error', text: 'Un administrateur ne peut pas être banni.' });
+    const a = await one('select * from accounts where uid = $1', m.uid), days = [1, 7, 30].includes(m.days) ? m.days : null, reason = str(m.reason, 300).trim();
+    if (!a || !reason) return;
+    await q(`insert into bans (email, uid, name, reason, until) values ($1, $2, $3, $4, now() + make_interval(days => $5::int)) on conflict (email) do update set uid = excluded.uid, name = excluded.name, reason = excluded.reason, until = excluded.until, at = now()`, a.email, a.uid, a.name, reason, days);
+    await q('delete from sessions where uid = $1', a.uid); await q('delete from inbox where sender = $1', a.uid);
+    await q('update reports set closed_at = now() where target = $1 and closed_at is null', a.uid);
+    send(a.uid, banMsg(await banOf(a.email))); for (const s of [...(live.get(a.uid)?.socks || [])]) s.close();
+    reply({ t: 'info', text: `${a.name} est banni.` }); await tellAdmins();
+  },
+  async unban(uid, m, reply) {
+    if (!ADMINS.has(uid) || !isUid(m.uid)) return;
+    const b = await one('delete from bans where uid = $1 returning name', m.uid); if (b) reply({ t: 'info', text: `${b.name} peut à nouveau se connecter.` }); await tellAdmins();
+  },
   async logout(uid, m, reply, ws) { await q('delete from sessions where hash = $1', ws.session); reply({ t: 'bye' }); ws.close(); },
   async deleteAccount(uid) {
     const pals = await friendIds(uid);
@@ -234,6 +280,8 @@ async function enter(ws, m) {
   const hash = HEX64.test(m.session) ? sha(m.session) : '';
   const s = hash && await one('update sessions set used_at = now() where hash = $1 returning uid', hash);
   if (!s) return bye({ t: 'expired' });
+  const ban = await one('select b.reason, b.until from bans b join accounts a on a.email = b.email where a.uid = $1 and (b.until is null or b.until > now())', s.uid);
+  if (ban) return bye({ ...banMsg(ban) });
   if (ws.readyState !== 1) return;
   const uid = s.uid, l = live.get(uid) ?? { socks: new Set(), status: 'online', game: '' };
   guests.delete(ws); ws.guest = false; ws.uid = uid; ws.session = hash; l.socks.add(ws); live.set(uid, l);
@@ -242,7 +290,7 @@ async function enter(ws, m) {
   await q('update accounts set seen_at = now() where uid = $1', uid);
   raw(ws, await roster(uid)); if (launcher) raw(ws, { t: 'launcher', version: launcher.version }); raw(ws, { t: 'catalogue', ...catalogue });
   for (const x of await q('delete from inbox where target = $1 returning n, sender, id, text, at', uid).then((r) => r.sort((a, b) => a.n - b.n))) raw(ws, { t: 'msg', from: x.sender, id: x.id, text: x.text, at: +new Date(x.at) });
-  if (ADMINS.has(uid)) { const need = await missingImages(); if (need.length) raw(ws, { t: 'published', need }); }
+  if (ADMINS.has(uid)) { raw(ws, await moderation()); const need = await missingImages(); if (need.length) raw(ws, { t: 'published', need }); }
   await refreshFriends(uid);
 }
 
@@ -256,8 +304,9 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const privacy = `<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Confidentialité d’Orée</title><style>body{margin:0;background:#12302f;color:#f8f1e2;font:17px/1.6 "Segoe UI",sans-serif}main{max-width:680px;margin:auto;padding:56px 22px}h1{font-size:38px;line-height:1.1}h2{font-size:21px;margin:34px 0 6px}a{color:#f4c47c}</style><main><h1>Confidentialité</h1>
 <p>Cette page explique ce qu’Orée garde sur toi, pourquoi, et comment tout effacer.</p>
 <h2>Ce qui est enregistré</h2><p>Ton adresse e-mail, ton pseudo, la date de création de ton compte et de ta dernière connexion, ta liste de contacts, tes demandes d’ami et les joueurs que tu as bloqués. Ton adresse IP est utilisée en mémoire, pendant une journée au plus, pour empêcher les abus.</p>
-<h2>À quoi ça sert</h2><p>Uniquement à faire fonctionner ton compte et tes contacts. Il n’y a ni publicité, ni revente, ni lettre d’information. Ton e-mail n’est jamais montré aux autres joueurs ; ton pseudo, ton état et le jeu en cours le sont à tes contacts.</p>
+<h2>À quoi ça sert</h2><p>Uniquement à faire fonctionner ton compte et tes contacts, et à protéger les joueurs. Il n’y a ni publicité, ni revente, ni lettre d’information. Ton e-mail n’est jamais montré aux autres joueurs ; ton pseudo, ton état et le jeu en cours le sont à tes contacts.</p>
 <h2>Tes messages</h2><p>Un message est gardé sur le serveur seulement si ton contact est hors ligne : il est effacé dès qu’il est remis, ou après 30 jours. Les conversations restent sur vos ordinateurs. Les messages sont chiffrés pendant le transport, mais pas de bout en bout.</p>
+<h2>Signalements et bannissements</h2><p>Si un joueur te signale, l’éditeur reçoit le motif, ton pseudo et, si la personne le choisit, les derniers messages de votre conversation. Un signalement traité est effacé après 180 jours. En cas de bannissement, ton e-mail, ton pseudo et la raison sont gardés pendant toute sa durée, même si le compte est supprimé. Tu peux le contester en écrivant à l’adresse ci-dessous.</p>
 <h2>Combien de temps</h2><p>Tant que ton compte existe. Un compte inutilisé pendant deux ans est supprimé.</p>
 <h2>Qui y a accès</h2><p>L’éditeur d’Orée et ses prestataires techniques : Render (serveur), Neon (base de données) et Brevo (envoi des codes).</p>
 <h2>Tes droits</h2><p>Tu peux supprimer ton compte à tout moment dans Orée : Réglages, puis Supprimer mon compte. L’effacement est immédiat. Pour consulter, corriger ou récupérer tes données, écris à <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>. Tu peux aussi t’adresser à l’Autorité de protection des données de ton pays.</p>
@@ -318,6 +367,7 @@ setInterval(() => { for (const s of wss.clients) { if (!s.alive) { s.terminate()
 async function clean() {
   await q("delete from codes where expires_at < now()"); await q("delete from inbox where at < now() - interval '30 days'");
   await q("delete from sessions where used_at < now() - interval '180 days'");
+  await q("delete from reports where closed_at < now() - interval '180 days'"); await q('delete from bans where until < now()');
   await q("with gone as (delete from accounts where seen_at < now() - interval '2 years' and not (uid = any($1)) returning uid) delete from friends where b in (select uid from gone)", [...ADMINS]);
 }
 (async () => {
