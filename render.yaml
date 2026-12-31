@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: oree-serveur
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: ADMIN_ID
+        sync: false
