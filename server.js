@@ -119,7 +119,7 @@ async function tellAdmins() { const on = [...ADMINS].filter((a) => live.has(a));
 /* ---------- Catalogue ---------- */
 let catalogue = { rev: 0, games: [], news: [] };
 const httpsOnly = (v) => { try { const u = new URL(v); return u.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(u.hostname) ? u.toString() : ''; } catch { return ''; } };
-const cleanGame = (g) => ({ id: g.id, name: str(g.name, 60), desc: str(g.desc, 260), genre: str(g.genre, 30), status: str(g.status, 20), scene: str(g.scene, 20), image: IMG.test(g.image) ? g.image : '', url: httpsOnly(g.url), version: str(g.version, 20), args: str(g.args, 300) });
+const cleanGame = (g) => ({ id: g.id, name: str(g.name, 60), desc: str(g.desc, 260), genre: str(g.genre, 30), status: str(g.status, 20), scene: str(g.scene, 20), image: IMG.test(g.image) ? g.image : '', url: httpsOnly(g.url), version: str(g.version, 20), args: str(g.args, 300), platforms: ['pc', 'mobile', 'pc mobile'].includes(g.platforms) ? g.platforms : 'pc', apk: httpsOnly(g.apk), apkVersion: str(g.apkVersion, 20) });
 const cleanNews = (n) => ({ id: n.id, gameId: str(n.gameId, 40), title: str(n.title, 80), text: str(n.text, 4000), at: Number(n.at) || Date.now() });
 const usedImages = () => [...new Set(catalogue.games.map((g) => g.image).filter(Boolean))];
 async function missingImages() {
@@ -288,7 +288,7 @@ async function enter(ws, m) {
   if (['online', 'away', 'invisible'].includes(m.status)) l.status = m.status;
   l.game = str(m.game, 60);
   await q('update accounts set seen_at = now() where uid = $1', uid);
-  raw(ws, await roster(uid)); if (launcher) raw(ws, { t: 'launcher', version: launcher.version }); raw(ws, { t: 'catalogue', ...catalogue });
+  raw(ws, await roster(uid)); news(ws); raw(ws, { t: 'catalogue', ...catalogue });
   for (const x of await q('delete from inbox where target = $1 returning n, sender, id, text, at', uid).then((r) => r.sort((a, b) => a.n - b.n))) raw(ws, { t: 'msg', from: x.sender, id: x.id, text: x.text, at: +new Date(x.at) });
   if (ADMINS.has(uid)) { raw(ws, await moderation()); const need = await missingImages(); if (need.length) raw(ws, { t: 'published', need }); }
   await refreshFriends(uid);
@@ -298,6 +298,10 @@ async function enter(ws, m) {
 const MAJ = path.join(__dirname, 'maj');
 let launcher = null;
 try { launcher = JSON.parse(fs.readFileSync(path.join(MAJ, 'info.json'), 'utf8')); } catch { /* aucune mise à jour publiée */ }
+let android = null; // rempli par GitHub, qui fabrique l'APK
+try { android = JSON.parse(fs.readFileSync(path.join(MAJ, 'android.json'), 'utf8')); } catch { /* pas encore d'application Android */ }
+const news = (ws) => { if (launcher || android) raw(ws, { t: 'launcher', version: launcher?.version, android: android?.version }); };
+const androidPage = () => `<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tisombre pour Android</title><style>body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#7a4a2e,#12302f 60%);color:#f8f1e2;font:17px/1.6 "Segoe UI",Roboto,sans-serif}main{max-width:560px;margin:auto;padding:64px 22px}h1{font-size:40px;line-height:1.1;margin:0 0 12px}a.b{display:block;margin:28px 0;padding:18px;border-radius:12px;background:#f4c47c;color:#2c1b04;font-size:20px;font-weight:700;text-align:center;text-decoration:none}li{margin:8px 0}p.s{color:#c3cfc3;font-size:15px}</style><main><h1>Tisombre pour Android</h1><p>Tes jeux mobiles, tes contacts et tes messages, avec le même compte que sur PC.</p>${android ? `<a class="b" href="/maj/${android.file}">Télécharger l’application</a><ol><li>Ouvre le fichier une fois téléchargé.</li><li>Si Android le demande, autorise ton navigateur à installer des applications.</li><li>Appuie sur Installer, puis ouvre Tisombre.</li></ol><p class="s">Version ${android.version}, pour Android 8 et plus récent.</p>` : '<p>L’application arrive bientôt.</p>'}</main></html>`;
 
 /* ---------- Pages ---------- */
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -315,9 +319,12 @@ const privacy = `<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name
 const server = http.createServer(async (req, res) => {
   try {
     if (req.url === '/confidentialite') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }); return res.end(privacy); }
+    if (req.url === '/android') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }); return res.end(androidPage()); }
     if (req.url.startsWith('/maj/')) {
       const name = req.url.slice(5);
       if (launcher && name === 'info.json') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); return res.end(JSON.stringify(launcher)); }
+      if (android && name === 'android.json') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); return res.end(JSON.stringify(android)); }
+      if (android && name === android.file) { const b = await fs.promises.readFile(path.join(MAJ, path.basename(android.file))); res.writeHead(200, { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="Tisombre.apk"', 'content-length': b.length, 'cache-control': 'no-cache' }); return res.end(b); }
       if (launcher && name === launcher.file) { const b = await fs.promises.readFile(path.join(MAJ, path.basename(launcher.file))); res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': b.length, 'cache-control': 'no-cache' }); return res.end(b); }
       res.writeHead(404); return res.end();
     }
@@ -342,7 +349,7 @@ wss.on('connection', (ws, req) => {
   const handle = async (m) => {
     const reply = (x) => raw(ws, x);
     if (m.t === 'hello' && !ws.uid) return enter(ws, m);
-    if (m.t === 'guest' && !ws.uid) { ws.guest = true; guests.add(ws); reply({ t: 'guest', adminSet: ADMINS.size > 0 }); if (launcher) reply({ t: 'launcher', version: launcher.version }); return reply({ t: 'catalogue', ...catalogue }); }
+    if (m.t === 'guest' && !ws.uid) { ws.guest = true; guests.add(ws); reply({ t: 'guest', adminSet: ADMINS.size > 0 }); news(ws); return reply({ t: 'catalogue', ...catalogue }); }
     if (!ws.uid && Object.hasOwn(auth, m.t)) return auth[m.t](ws, m);
     if (ws.uid && Object.hasOwn(actions, m.t)) return actions[m.t](ws.uid, m, reply, ws);
   };

@@ -1,1 +1,3 @@
 *.asar binary
+*.apk binary
+*.p12 binary
