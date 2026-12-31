@@ -26,7 +26,7 @@ const tap = async (re, tries = 25) => { // appuie sur un bouton d'Android
   js("window.c=null;oree.install({id:'c',name:'C',url:'https://f-droid.org/F-Droid.apk',version:'1'}).then(r=>window.c=r)"); await wait(700); await js("oree.cancelInstall('c')"); await wait(3000); console.log('annulé', JSON.stringify(await js('window.c')));
   // vrai parcours, avec l'interface
   await js("document.querySelector('dialog[open] [data-do=close]')?.click()");
-  await js("window.n=0;const k=window.tisombreEmit;window.tisombreEmit=(c,v)=>{if(c==='progress')n++;k(c,v)};window.r=null;oree.install({id:'jeu',name:'Jeu',url:'https://f-droid.org/F-Droid.apk',version:'1'}).then(r=>window.r=r)");
+  await js("window.n=0;const k=window.tisombreEmit;window.tisombreEmit=(c,v)=>{if(c==='progress')n++;k(c,v)};window.r=null;oree.install({id:'jeu',name:'Jeu',url:'https://f-droid.org/F-Droid.apk',version:'1'}).then(r=>window.r=r);0");
   await wait(6000); shot('2'); await tap(/^(install|installer)$/i); for (let i = 0; i < 40 && !(await js('window.r')); i++) await wait(1000);
   console.log('installé', JSON.stringify(await js('window.r')), 'progression', await js('n')); shot('3');
   const pkg = await js('window.r?.exe'); console.log('présent', await js(`oree.hasApp('${pkg}')`));
