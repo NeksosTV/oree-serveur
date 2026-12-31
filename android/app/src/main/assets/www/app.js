@@ -9,7 +9,7 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const ICON = {
   play: '<path d="M7 4.5v15l12-7.5z"/>', plus: '<path d="M12 5v14M5 12h14"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.600 3.500 5.500"/>',
-  games: '<path d="M7 8h10a5 5 0 0 1 4.800 6.400l-.6 2.200a2.400 2.400 0 0 1-4.200.9L15.500 15.500h-7L7 17.500a2.400 2.400 0 0 1-4.200-.9l-.6-2.200A5 5 0 0 1 7 8zM8 10.500v3M6.500 12h3M16 11v.01M17.500 13v.01"/>', grid: '<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/>', shield: '<path d="M12 3l7.500 3v5.500c0 4.700-3.100 8-7.500 9.500-4.400-1.500-7.500-4.800-7.500-9.500V6z"/>',
+  games: '<path d="M7 8h10a5 5 0 0 1 4.800 6.400l-.6 2.200a2.400 2.400 0 0 1-4.200.9L15.500 15.500h-7L7 17.500a2.400 2.400 0 0 1-4.200-.9l-.6-2.200A5 5 0 0 1 7 8zM8 10.500v3M6.500 12h3M16 11v.01M17.500 13v.01"/>', grid: '<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/>', trash: '<path d="M4 7h16M9.500 7V4h5v3M6.500 7l1 13h9l1-13M10 11v5.500M14 11v5.500"/>', shield: '<path d="M12 3l7.500 3v5.500c0 4.700-3.100 8-7.500 9.500-4.400-1.500-7.500-4.800-7.500-9.500V6z"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/>',
   down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12h15M13 6l6 6-6 6"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   min: '<path d="M4 12h16"/>', max: '<rect x="5" y="5" width="14" height="14"/>', x: '<path d="M5 5l14 14M19 5L5 19"/>', folder: '<path d="M3 6h6l2 2h10v11H3z"/>', book: '<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>'
@@ -46,14 +46,15 @@ const game = (id = S.selected) => S.games.find((g) => g.id === id);
 /* ---------- Windows et Android ---------- */
 /* Un jeu existe pour « pc », « mobile » ou les deux. Chaque appareil ne lit que son lien et sa version. */
 const has = (g, p) => (g.platforms || 'pc').split(' ').includes(p);
-const mine = (g) => has(g, mobile ? 'mobile' : 'pc');
+const local = (g) => has(g, 'local'); // jeu personnel, jamais publié
+const mine = (g) => (mobile ? has(g, 'mobile') : has(g, 'pc') || local(g));
 const link = (g) => (mobile ? g.apk : g.url), ver = (g) => (mobile ? g.apkVersion : g.version);
-const where = (g) => [has(g, 'pc') && 'Windows', has(g, 'mobile') && 'Android'].filter(Boolean).join(' et ');
+const where = (g) => local(g) ? 'Sur ce PC' : [has(g, 'pc') && 'Windows', has(g, 'mobile') && 'Android'].filter(Boolean).join(' et ');
 
 /* ---------- Catalogue ---------- */
 const PUB = ['id', 'name', 'desc', 'genre', 'status', 'scene', 'image', 'url', 'version', 'args', 'platforms', 'apk', 'apkVersion'];
 const buildCat = () => {
-  const games = S.games.filter((g) => g.published).map((g) => Object.fromEntries(PUB.map((k) => [k, g[k] || (k === 'image' ? g.wantImage : '') || ''])));
+  const games = S.games.filter((g) => g.published && !local(g)).map((g) => Object.fromEntries(PUB.map((k) => [k, g[k] || (k === 'image' ? g.wantImage : '') || ''])));
   const ids = new Set(games.map((g) => g.id));
   return { games, news: S.journal.filter((j) => j.published && ids.has(j.gameId)).map(({ id, gameId, title, text, at }) => ({ id, gameId, title, text, at })) };
 };
@@ -184,17 +185,17 @@ function heroHtml() {
   const g = game();
   if (!g && !canAdd()) return `<section class="hero"><div class="pitch"><h1>Les jeux arrivent bientôt</h1><p class="lead">${net === 'on' || net === 'guest' ? 'Aucun jeu n’est publié pour le moment. Ils apparaîtront ici tout seuls.' : 'Ta bibliothèque se remplira dès que le launcher sera connecté au serveur.'}</p></div></section>`;
   if (!g) return `<section class="hero"><div class="pitch"><h1>Ajoute ton premier monde</h1><p class="lead">Un jeu a sa place ici dès la première idée. Choisis son décor, tiens son journal, et relie le fichier du jeu quand il sera prêt.</p>
-    <div class="act"><button class="btn main play" data-do="add">${ico('plus')}Ajouter un jeu</button><button class="btn play" data-do="samples">Voir avec des exemples</button></div></div></section>`;
+    <div class="act"><button class="btn main play" data-do="add">${ico('plus')}Ajouter un jeu</button></div></div></section>`;
   const note = S.journal.filter((j) => j.gameId === g.id).sort((a, b) => b.at - a.at)[0];
   return `<section class="hero"><div class="pitch"><h1>${esc(g.name)}</h1>${g.desc ? `<p class="lead">${esc(g.desc)}</p>` : ''}
-    <div class="facts"><b>${esc(g.status)}</b>${sys && isAdmin() ? `<span>${g.published ? 'Visible par les joueurs' : 'Brouillon, visible par toi seul'}</span>` : ''}${g.genre ? `<span>${esc(g.genre)}</span>` : ''}${ver(g) ? `<span>Version ${esc(ver(g))}</span>` : ''}${canAdd() && has(g, 'mobile') ? `<span>${where(g)}</span>` : ''}<span>${mobile ? (g.lastPlayed ? 'Lancé le ' + day(g.lastPlayed) : 'Jamais lancé') : (g.seconds ? 'Temps de jeu : ' : '') + played(g.seconds)}</span>${note ? `<span>Journal : ${esc(note.title)}</span>` : ''}</div>
-    <div class="act" id="act">${mainAction(g)}${canEdit(g) ? `<button class="btn sq" data-do="edit" aria-label="Modifier ${esc(g.name)}" title="Modifier">${ico('edit')}</button>` : g.installed ? `<button class="btn sq" data-do="files" aria-label="Fichiers de ${esc(g.name)}" title="Fichiers du jeu">${ico('folder')}</button>` : ''}${canAdd() ? `<button class="btn sq" data-do="note" aria-label="Écrire dans le journal" title="Écrire dans le journal">${ico('book')}</button>` : ''}</div></div>
+    <div class="facts"><b>${local(g) ? 'Sur ce PC' : esc(g.status)}</b>${!local(g) && sys && isAdmin() ? `<span>${g.published ? 'Visible par les joueurs' : 'Brouillon, visible par toi seul'}</span>` : ''}${g.genre ? `<span>${esc(g.genre)}</span>` : ''}${ver(g) ? `<span>Version ${esc(ver(g))}</span>` : ''}${canAdd() && has(g, 'mobile') ? `<span>${where(g)}</span>` : ''}<span>${mobile || (g.lastPlayed && !g.seconds) ? (g.lastPlayed ? 'Lancé le ' + day(g.lastPlayed) : 'Jamais lancé') : (g.seconds ? 'Temps de jeu : ' : '') + played(g.seconds)}</span>${note ? `<span>Journal : ${esc(note.title)}</span>` : ''}</div>
+    <div class="act" id="act">${mainAction(g)}${canEdit(g) ? `<button class="btn sq" data-do="edit" aria-label="Modifier ${esc(g.name)}" title="Modifier">${ico('edit')}</button><button class="btn sq" data-do="delete" data-id="${g.id}" aria-label="Supprimer ${esc(g.name)}" title="Supprimer">${ico('trash')}</button>` : g.installed ? `<button class="btn sq" data-do="files" aria-label="Fichiers de ${esc(g.name)}" title="Fichiers du jeu">${ico('folder')}</button>` : ''}${canAdd() && !local(g) ? `<button class="btn sq" data-do="note" aria-label="Écrire dans le journal" title="Écrire dans le journal">${ico('book')}</button>` : ''}</div></div>
     <div class="dock" id="dock">${S.games.filter((x) => mine(x) || x.id === g.id).map((x) => `<button class="tile" data-do="select" data-id="${x.id}" ${x.id === g.id ? 'aria-current="true"' : ''}><span class="pic" style="${cover(x, 416, 234)}"></span><span>${esc(x.name)}</span></button>`).join('')}
     ${canAdd() ? `<button class="tile" data-do="add"><span class="pic plus">${ico('plus')}</span><span>Ajouter un jeu</span></button>` : ''}</div></section>`;
 }
 function gridHtml() {
   const q = search.toLowerCase(), l = S.games.filter((g) => (mine(g) || canAdd()) && (!filter || g.status === filter) && (g.name + ' ' + g.genre).toLowerCase().includes(q));
-  if (l.length) return `<div class="grid">${l.map((g) => `<button class="cell" data-do="open" data-id="${g.id}"><span class="pic" style="${cover(g, 480, 360)}"></span><strong>${esc(g.name)}</strong><small>${esc(g.status)}${g.genre ? ', ' + esc(g.genre.toLowerCase()) : ''}${canAdd() && has(g, 'mobile') ? ', ' + where(g) : ''}</small></button>`).join('')}</div>`;
+  if (l.length) return `<div class="grid">${l.map((g) => `<button class="cell" data-do="open" data-id="${g.id}"><span class="pic" style="${cover(g, 480, 360)}"></span><strong>${esc(g.name)}</strong><small>${local(g) ? 'Sur ce PC' : esc(g.status)}${g.genre ? ', ' + esc(g.genre.toLowerCase()) : ''}${canAdd() && has(g, 'mobile') ? ', ' + where(g) : ''}</small></button>`).join('')}</div>`;
   return `<div class="empty"><p>${S.games.length ? 'Aucun jeu ne correspond. Change le filtre ou la recherche.' : canAdd() ? 'Ta bibliothèque est vide. Ajoute ton premier jeu, même s’il n’est encore qu’une idée.' : 'Aucun jeu n’est publié pour le moment.'}</p></div>`;
 }
 const seen = (j) => canAdd() || !game(j.gameId) || mine(game(j.gameId));
@@ -329,6 +330,8 @@ const receive = {
     if (!Array.isArray(m.games) || !Array.isArray(m.news)) return;
     if (m.rev > S.catRev) mergeCat(m);
     else if (m.rev < S.catRev && isAdmin()) pushCat(); // le serveur a perdu le catalogue, ou des changements ont été faits hors connexion
+    // Une seule fois : les exemples publiés par erreur disparaissent aussi chez les joueurs.
+    if (isAdmin() && !S.noSamples) { dropSamples(); S.noSamples = true; save(); publish(); draw(); }
     getImages();
   },
   async published(m) {
@@ -361,33 +364,56 @@ function ask(title, text, ok, fn) { open(`<h2>${esc(title)}</h2><p>${esc(text)}<
 function editGame(id) {
   const g = (id && game(id)) || { name: '', desc: '', genre: '', status: STATUS[0], scene: Object.keys(SCENES)[S.games.length % 6], image: '', exe: '', args: '', url: '', version: '' };
   let image = g.image;
-  const pub = sys && isAdmin(), pc = id ? has(g, 'pc') : !mobile, phone = id ? has(g, 'mobile') : mobile;
+  const pub = sys && isAdmin(), pc = id ? has(g, 'pc') : !mobile, own = !!id && local(g), phone = id ? has(g, 'mobile') : mobile;
   open(`<h2>${id ? 'Modifier le jeu' : 'Ajouter un jeu'}</h2>
   <div class="two"><label>Nom du jeu<input name="name" required maxlength="60" value="${esc(g.name)}" autofocus></label>
-   <div class="two" style="gap:12px"><label>État<select name="status">${STATUS.map((s) => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Genre<input name="genre" maxlength="30" value="${esc(g.genre)}" placeholder="Survie, aventure…"></label></div>
+   <div class="two" style="gap:12px"><label data-on="onPc onMobile">État<select name="status">${STATUS.map((s) => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Genre<input name="genre" maxlength="30" value="${esc(g.genre)}" placeholder="Survie, aventure…"></label></div>
    <label class="span">En une ou deux phrases<textarea name="desc" maxlength="260">${esc(g.desc)}</textarea></label></div>
   <div><strong>Décor</strong><div class="worlds">${Object.entries(SCENES).map(([k, s]) => `<label><input type="radio" name="scene" value="${k}" ${k === g.scene ? 'checked' : ''}><span style="background-image:url('${sceneThumb(k, id || 'choix', 240, 150)}')"></span>${s.label}</label>`).join('')}</div>
    ${sys && !mobile ? `<div class="pick" style="margin-top:12px;align-items:center"><button type="button" class="btn" id="pimg">Utiliser ma propre image</button><button type="button" class="btn" id="dimg" ${image ? '' : 'hidden'}>Revenir au décor</button><span class="hint" id="himg">${image ? 'Ton image remplace le décor.' : ''}</span></div>` : ''}</div>
-  <div><strong>Appareils</strong><div class="act" style="margin-top:4px;gap:4px 24px"><label class="check"><input type="checkbox" name="onPc" ${pc ? 'checked' : ''}>Windows</label><label class="check"><input type="checkbox" name="onMobile" ${phone ? 'checked' : ''}>Android</label></div></div>
-  <div class="two" data-on="onPc" ${pc ? '' : 'hidden'}>${mobile ? '' : `<div><label for="fexe">Fichier du jeu</label><div class="pick"><input id="fexe" name="exe" value="${esc(g.exe)}" placeholder="Pas encore relié"><button type="button" class="btn" id="pexe" ${sys ? '' : 'disabled'}>Choisir</button></div><p class="hint">Le .exe créé par ton moteur de jeu. Tu peux le relier plus tard.</p></div>
-   <label>Options de lancement<input name="args" maxlength="300" value="${esc(g.args)}" placeholder="Facultatif, par exemple -windowed"></label>`}
-   <label>Lien pour Windows<input name="url" type="url" value="${esc(g.url)}" placeholder="https://…/mon-jeu.zip"><p class="hint">Un ZIP en ligne : le launcher l’installe et le met à jour.</p></label>
+  <div><strong>Appareils</strong><div class="act" style="margin-top:4px;gap:4px 24px"><label class="check"><input type="checkbox" name="onPc" ${pc ? 'checked' : ''}>Windows</label><label class="check"><input type="checkbox" name="onMobile" ${phone ? 'checked' : ''}>Android</label>${mobile ? '' : `<label class="check"><input type="checkbox" name="onLocal" ${own ? 'checked' : ''}>Déjà sur ce PC</label>`}</div>
+   <p class="hint" data-on="onLocal">Pour un jeu qui ne vient pas de Tisombre, comme Battlefield. Il reste dans ta bibliothèque à toi : les joueurs ne le voient pas.</p></div>
+  ${mobile ? '' : `<div class="two" data-on="onPc onLocal"><div><label for="fexe">Fichier du jeu</label><div class="pick"><input id="fexe" name="exe" value="${esc(g.exe)}" placeholder="Pas encore relié"><button type="button" class="btn" id="pexe" ${sys ? '' : 'disabled'}>Parcourir</button></div><p class="hint" data-on="onPc">Le .exe créé par ton moteur de jeu. Tu peux le relier plus tard.</p><p class="hint" data-on="onLocal">Choisis ton jeu dans la liste ci-dessous, ou son .exe avec Parcourir.</p></div>
+   <label>Options de lancement<input id="fargs" name="args" maxlength="300" value="${esc(g.args)}" placeholder="Facultatif, par exemple -windowed"></label></div>
+  <div data-on="onLocal"><label>Jeux trouvés sur ce PC<input id="fsearch" type="search" placeholder="Chercher, par exemple Battlefield" autocomplete="off"></label><div class="found" id="found"></div></div>`}
+  <div class="two" data-on="onPc"><label>Lien pour Windows<input name="url" type="url" value="${esc(g.url)}" placeholder="https://…/mon-jeu.zip"><p class="hint">Un ZIP en ligne : le launcher l’installe et le met à jour.</p></label>
    <label>Version<input name="version" maxlength="20" value="${esc(g.version)}" placeholder="0.1"><p class="hint">Change ce numéro pour proposer la mise à jour.</p></label></div>
-  <div class="two" data-on="onMobile" ${phone ? '' : 'hidden'}><label>Lien pour Android<input name="apk" type="url" value="${esc(g.apk)}" placeholder="https://…/mon-jeu.apk"><p class="hint">Un APK en ligne : l’application Android l’installe et le met à jour.</p></label>
+  <div class="two" data-on="onMobile"><label>Lien pour Android<input name="apk" type="url" value="${esc(g.apk)}" placeholder="https://…/mon-jeu.apk"><p class="hint">Un APK en ligne : l’application Android l’installe et le met à jour.</p></label>
    <label>Version Android<input name="apkVersion" maxlength="20" value="${esc(g.apkVersion)}" placeholder="0.1"><p class="hint">Change ce numéro pour proposer la mise à jour.</p></label></div>
-  ${pub ? `<label class="check"><input type="checkbox" name="published" ${g.published ? 'checked' : ''}>Visible par les joueurs</label>` : ''}
+  ${pub ? `<label class="check" data-on="onPc onMobile"><input type="checkbox" name="published" ${g.published ? 'checked' : ''}>Visible par les joueurs</label>` : ''}
   ${ends(id ? 'Enregistrer' : 'Ajouter le jeu', id ? `<button type="button" class="btn bad" data-do="delete" data-id="${id}">Supprimer</button>${g.installed ? `<button type="button" class="btn" data-do="uninstall" data-id="${id}">Désinstaller</button>` : ''}` : '')}`, true, (d) => {
     d.name = d.name.trim(); if (!d.name) return toast('Donne un nom au jeu.');
-    d.platforms = [d.onPc && 'pc', d.onMobile && 'mobile'].filter(Boolean).join(' '); delete d.onPc; delete d.onMobile;
-    if (!d.platforms) return toast('Choisis au moins un appareil : Windows ou Android.');
+    d.platforms = d.onLocal ? 'local' : [d.onPc && 'pc', d.onMobile && 'mobile'].filter(Boolean).join(' '); delete d.onPc; delete d.onMobile; delete d.onLocal;
+    if (!d.platforms) return toast('Choisis au moins un appareil.');
+    if (d.platforms === 'local') { if (!d.exe) return toast('Choisis le jeu à lancer, dans la liste ou avec Parcourir.'); Object.assign(d, { url: '', apk: '', version: '', apkVersion: '' }); delete d.published; }
     if (pub && d.published && [d.url, d.apk].some((u) => u && !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(u))) return toast('Pour les joueurs, le lien de téléchargement doit commencer par https://');
-    if (pub) d.published = !!d.published; d.wantImage = image;
+    if (pub) d.published = !!d.published && d.platforms !== 'local'; d.wantImage = image;
     if (id) { Object.assign(g, d, { image, sample: false }); if (g.installed && !g.exe) g.exe = g.installed.exe || ''; }
     else { const n = { id: uid(), seconds: 0, lastPlayed: 0, ...d, image }; S.games.push(n); S.selected = n.id; view = 'jeux'; }
     save(); publish(); dlg.close(); draw(); toast(id ? 'Modifications enregistrées.' : `${d.name} est dans ta bibliothèque.`);
   });
-  for (const box of dlg.querySelectorAll('[name=onPc],[name=onMobile]')) box.onchange = () => { $(`[data-on=${box.name}]`, dlg).hidden = !box.checked; };
+  const boxes = [...dlg.querySelectorAll('[name=onPc],[name=onMobile],[name=onLocal]')];
+  const sync = (e) => {
+    // « Déjà sur ce PC » exclut les deux autres : ce jeu n'est pas distribué par Tisombre.
+    if (e?.target.checked) for (const b of boxes) if ((e.target.name === 'onLocal') !== (b.name === 'onLocal')) b.checked = false;
+    const on = boxes.filter((b) => b.checked).map((b) => b.name);
+    for (const el of dlg.querySelectorAll('[data-on]')) el.hidden = !el.dataset.on.split(' ').some((n) => on.includes(n));
+    if (on.includes('onLocal')) search();
+  };
+  let found = null;
+  const search = async () => {
+    if (!sys || mobile) return;
+    if (!found) { $('#found').innerHTML = '<p class="hint">Recherche en cours…</p>'; try { found = await sys.localGames(); } catch { found = []; } }
+    const box = $('#found'); if (!box) return;
+    const q = $('#fsearch').value.trim().toLowerCase(), l = found.filter((x) => x.name.toLowerCase().includes(q)).slice(0, 60);
+    box.innerHTML = l.map((x) => `<button type="button" data-n="${found.indexOf(x)}" aria-pressed="${x.exe === $('#fexe').value}"><strong>${esc(x.name)}</strong><span>${esc(x.from)}</span></button>`).join('') || `<p class="hint">${found.length ? 'Rien ne correspond.' : 'Aucun jeu trouvé.'} Utilise Parcourir pour choisir son fichier .exe.</p>`;
+  };
+  for (const b of boxes) b.onchange = sync;
+  sync();
   if (!sys || mobile) return;
+  $('#fsearch').oninput = search;
+  $('#fsearch').onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault(); };
+  $('#found').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const x = found[b.dataset.n], n = $('[name=name]', dlg); $('#fexe').value = x.exe; $('#fargs').value = x.args; if (!n.value.trim() || found.some((f) => f.name === n.value)) n.value = x.name; search(); };
   $('#pexe').onclick = async () => { const p = await sys.pickExe(); if (p) $('#fexe').value = p; };
   const mark = () => { $('#dimg').hidden = !image; $('#himg').textContent = image ? 'Ton image remplace le décor.' : ''; };
   $('#pimg').onclick = async () => { try { const p = await sys.pickImage(); if (p) { image = p; mark(); } } catch (e) { toast(e.message.replace(/^.*Error: /, '')); } };
@@ -487,7 +513,6 @@ const act = {
   select(b) { if (S.selected === b.dataset.id) return; S.selected = b.dataset.id; save(); draw(); const t = $('#dock [aria-current]'); t?.focus({ preventScroll: true }); t?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); },
   open(b) { S.selected = b.dataset.id; view = 'jeux'; save(); draw(); },
   add: () => editGame(), edit: () => editGame(S.selected), link: () => editGame(S.selected), note: (b) => editNote(b.dataset.id),
-  samples() { S.games.push(...samples()); S.selected = S.games[0].id; save(); draw(); },
   delete(b) { const g = game(b.dataset.id); if (progress[g.id]) return toast('Annule d’abord l’installation en cours.'); ask(`Supprimer ${g.name} ?`, (sys && g.published ? 'Le jeu disparaît aussi du launcher des joueurs. ' : '') + 'Le jeu et ses notes de journal quittent le launcher. Les fichiers du jeu restent sur ton ordinateur.', 'Supprimer', () => { S.games = S.games.filter((x) => x !== g); S.journal = S.journal.filter((j) => j.gameId !== g.id); save(); publish(); draw(); }); },
   delnote(b) { S.journal = S.journal.filter((j) => j.id !== b.dataset.id); save(); publish(); dlg.close(); draw(); },
   async play() {
@@ -548,11 +573,20 @@ document.addEventListener('visibilitychange', async () => { if (mobile && !docum
 /* Au retour dans l'application, on se reconnecte sans attendre. */
 document.addEventListener('visibilitychange', () => { if (mobile && !document.hidden && serverUrl() && (!ws || ws.readyState > 1)) { tries = 0; connect(); } });
 
+/* Retire une fois pour toutes les jeux d'exemple, sauf ceux que l'on a reliés à un vrai jeu ou commentés. */
+function dropSamples() {
+  if (S.noSamples) return;
+  const names = new Set(samples().map((g) => g.name));
+  S.games = S.games.filter((g) => !((g.sample || names.has(g.name)) && !g.exe && !g.url && !g.apk && !g.installed && !S.journal.some((j) => j.gameId === g.id)));
+  save();
+}
+
 async function start() {
   if (mobile) document.body.classList.add('mobile');
   let news = null;
   if (sys) {
     const boot = await sys.boot(); load(boot.state); token = boot.token; session = boot.session; myUid = boot.uid; defaultServer = boot.defaultServer; installRoot = boot.installRoot; version = boot.version; running = new Set(boot.running);
+    dropSamples();
     S.friends.forEach((f) => { f.status = 'offline'; f.game = ''; });
     sys.on('progress', (p) => { if (!progress[p.id]) return; progress[p.id] = p; if (p.id === S.selected) redrawAct(); });
     sys.on('game-exit', ({ id, seconds }) => { running.delete(id); const g = game(id); if (g) g.seconds = (g.seconds || 0) + seconds; save(); pushStatus(); draw(); });

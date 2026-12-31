@@ -1,11 +1,11 @@
 {
-  "version": "1.6.0",
-  "file": "oree-1.6.0.asar",
-  "sha256": "4845d6a9b6e8e2df8b362049a1ce4cc246253aafb79d36e5f1330f62e0bec1e3",
+  "version": "1.7.0",
+  "file": "oree-1.7.0.asar",
+  "sha256": "7705c94cfa728d1a712c2389d5882fa2ca10b7cfe5502a5e835981c7114162e4",
   "boot": 1,
   "notes": [
-    "Un jeu peut maintenant exister pour Windows, pour Android, ou pour les deux.",
-    "Pour l'administrateur : choisis les appareils et ajoute le lien de l'APK dans la fiche du jeu.",
-    "Tisombre arrive aussi sur Android, avec le même compte."
+    "Ajoute tes jeux déjà installés, comme Battlefield : Tisombre les trouve dans Steam, Epic Games, le Bureau et le menu Démarrer.",
+    "Un bouton pour supprimer un jeu, juste à côté du crayon.",
+    "Les jeux d'exemple ont disparu."
   ]
 }
