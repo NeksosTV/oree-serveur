@@ -1,4 +1,5 @@
 'use strict';
+process.on('exit', (c) => console.log('fin', c));
 const WebSocket = require('ws'), { execSync } = require('child_process');
 const sh = (c) => execSync(c, { encoding: 'utf8', maxBuffer: 1e8 }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = (n) => sh(`adb exec-out screencap -p > essai/${n}.png`);
@@ -13,7 +14,8 @@ const tap = async (re, tries = 25) => { // appuie sur un bouton d'Android
   console.log('bouton absent', re);
 };
 (async () => {
-  const pages = await (await fetch('http://127.0.0.1:9333/json')).json(), ws = new WebSocket(pages[0].webSocketDebuggerUrl); await new Promise((r) => ws.on('open', r));
+  const pages = await (await fetch('http://127.0.0.1:9333/json')).json(), ws = new WebSocket(pages[0].webSocketDebuggerUrl, { perMessageDeflate: false });
+  console.log('page', pages.length, pages[0].url); ws.on('close', (c) => { console.log('connexion fermée', c); process.exit(2); }); await new Promise((r) => ws.on('open', r)); setInterval(() => {}, 1e6);
   let n = 0; const p = new Map(); ws.on('message', (d) => { const m = JSON.parse(d); p.get(m.id)?.(m.result); });
   const js = async (e) => { const r = await new Promise((ok) => { p.set(++n, ok); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true } })); }); return r.exceptionDetails ? 'ERREUR ' + JSON.stringify(r.exceptionDetails.exception?.description) : r.result.value; };
   console.log('accueil', await js("document.querySelector('.lead').textContent"));
