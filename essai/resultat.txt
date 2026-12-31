@@ -1,0 +1,25 @@
+Success
+Starting: Intent { cmp=be.tisombre.launcher/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: be.tisombre.launcher/.MainActivity
+TotalTime: 4040
+WaitTime: 4047
+Complete
+Success
+page 1 https://app.tisombre.local/index.html
+accueil Aucun jeu n’est publié pour le moment. Ils apparaîtront ici tout seuls.
+style true 412x842
+http refusé {"ok":false,"text":"Installation impossible : Le lien doit commencer par https://"}
+faux apk {"ok":false,"text":"Installation impossible : Le fichier téléchargé n’est pas un APK valide."}
+annulé {"ok":false,"cancelled":true}
+appui : Install
+installé {"ok":true,"dir":"","exe":"org.fdroid.fdroid"} progression 10
+présent true
+lancé {"ok":true,"tracked":false}
+au premier plan topResumedActivity=ActivityRecord{7d07be8 u0 com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity t10}
+Warning: Activity not started, its current task has been brought to the front
+appui : OK
+désinstallé {"ok":true,"text":"Le jeu n’a pas été désinstallé."} false
+mise à jour {"update":null}
+fin 0
