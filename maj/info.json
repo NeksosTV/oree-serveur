@@ -1,11 +1,9 @@
 {
-  "version": "1.7.0",
-  "file": "oree-1.7.0.asar",
-  "sha256": "7705c94cfa728d1a712c2389d5882fa2ca10b7cfe5502a5e835981c7114162e4",
+  "version": "1.7.1",
+  "file": "oree-1.7.1.asar",
+  "sha256": "9f0b7de04c3884260f9d81f8cf7775aa7efafab1683c0e7f9f7872e768b08fdd",
   "boot": 1,
   "notes": [
-    "Ajoute tes jeux déjà installés, comme Battlefield : Tisombre les trouve dans Steam, Epic Games, le Bureau et le menu Démarrer.",
-    "Un bouton pour supprimer un jeu, juste à côté du crayon.",
-    "Les jeux d'exemple ont disparu."
+    "Correction : sur PC, tes jeux Android restent affichés dans la rangée du bas quand tu ouvres un autre jeu (administrateur)."
   ]
 }
