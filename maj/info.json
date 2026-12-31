@@ -1,11 +1,9 @@
 {
-  "version": "1.8.0",
-  "file": "oree-1.8.0.asar",
-  "sha256": "9d9808c64b3a44e1583297962a6966dd4fc209bff70e6bf0d27ff9e6c93f8e7d",
+  "version": "1.8.1",
+  "file": "oree-1.8.1.asar",
+  "sha256": "e5598b672d0266d685a4d0220b6226b07d780924bc4b7034bcc2c9ceabc27b88",
   "boot": 1,
   "notes": [
-    "Ajoute jusqu'à huit images par jeu : elles défilent en fond quand le jeu est ouvert.",
-    "Ajoute une vidéo en fond, avec un lien direct MP4 ou WebM.",
-    "Un bouton permet d'arrêter le défilement ou la vidéo."
+    "Les images d'un jeu défilent maintenant même si les animations de Windows sont désactivées."
   ]
 }

@@ -158,8 +158,8 @@ function showMedia(g) {
 }
 async function slideTo(i) {
   const key = media.key, el = slides[media.side ^ 1]; media.i = i; media.at = performance.now(); drawSlides();
-  el.style.transition = 'none'; el.classList.remove('on', 'top'); void el.offsetWidth; el.style.transition = '';
-  el.src = imgUrl(media.list[i]); try { await el.decode(); } catch { return; }
+  el.style.setProperty('transition', 'none', 'important'); el.classList.remove('on', 'top'); void el.offsetWidth; el.style.transition = '';
+  el.src = imgUrl(media.list[i]); try { await el.decode(); } catch { if (!el.naturalWidth) return; }
   if (key !== media.key || media.i !== i) return;
   // La nouvelle image apparaît par-dessus l'ancienne, qui ne part qu'une fois cachée.
   const old = slides[media.side]; old.classList.remove('top'); el.classList.add('on', 'top'); media.side ^= 1;
@@ -177,7 +177,7 @@ reel.addEventListener('error', () => { if (!reel.getAttribute('src')) return; me
 const awake = () => !document.hidden && view === 'jeux' && !running.size && !media.paused;
 function playMedia() { if (media.film && awake()) reel.play().catch(() => {}); else reel.pause(); }
 document.addEventListener('visibilitychange', playMedia);
-setInterval(() => { if (!media.film && media.list.length > 1 && awake() && !calm.matches && !dlg.open && performance.now() - media.at > 6500) slideTo((media.i + 1) % media.list.length); }, 500);
+setInterval(() => { if (!media.film && media.list.length > 1 && awake() && !dlg.open && performance.now() - media.at > 6000) slideTo((media.i + 1) % media.list.length); }, 250); // même si les animations de Windows sont coupées : un fondu lent, avec un bouton pour l'arrêter
 function drawSlides() {
   const box = $('#slides'); if (!box) return;
   const many = !media.film && media.list.length > 1; box.hidden = !many && !media.film; if (box.hidden) return;
