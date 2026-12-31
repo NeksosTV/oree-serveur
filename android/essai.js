@@ -15,7 +15,7 @@ const tap = async (re, tries = 25) => { // appuie sur un bouton d'Android
 };
 (async () => {
   const pages = await (await fetch('http://127.0.0.1:9333/json')).json(), ws = new WebSocket(pages[0].webSocketDebuggerUrl, { perMessageDeflate: false });
-  console.log('page', pages.length, pages[0].url); ws.on('close', (c) => { console.log('connexion fermée', c); process.exit(2); }); await new Promise((r) => ws.on('open', r)); setInterval(() => {}, 1e6);
+  console.log('page', pages.length, pages[0].url); ws.on('close', (c) => { console.log('connexion fermée', c); console.log(sh('adb logcat -d -b main,system,events,crash').split('\n').filter((l) => /tisombre/.test(l) && /died|kill|Kill|crash|FATAL|proc_|Exception|lowmem/.test(l)).slice(-15).join('\n')); shot('3'); process.exit(2); }); await new Promise((r) => ws.on('open', r)); setInterval(() => {}, 1e6);
   let n = 0; const p = new Map(); ws.on('message', (d) => { const m = JSON.parse(d); p.get(m.id)?.(m.result); });
   const js = async (e) => { const r = await new Promise((ok) => { p.set(++n, ok); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true } })); }); return r.exceptionDetails ? 'ERREUR ' + JSON.stringify(r.exceptionDetails.exception?.description) : r.result.value; };
   console.log('accueil', await js("document.querySelector('.lead').textContent"));

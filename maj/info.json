@@ -1,11 +1,11 @@
 {
-  "version": "1.5.0",
-  "file": "oree-1.5.0.asar",
-  "sha256": "75cec04e3229f5bb8d7fd8047fc5281e3e5266490b1269a60f85ac2c5fa64d4f",
+  "version": "1.6.0",
+  "file": "oree-1.6.0.asar",
+  "sha256": "4845d6a9b6e8e2df8b362049a1ce4cc246253aafb79d36e5f1330f62e0bec1e3",
   "boot": 1,
   "notes": [
-    "Orée change de nom et devient Tisombre : une braise (tison) dans l'ombre.",
-    "Nouveau logo : une flamme derrière les montagnes.",
-    "Rien ne change pour ton compte, tes contacts et tes jeux."
+    "Un jeu peut maintenant exister pour Windows, pour Android, ou pour les deux.",
+    "Pour l'administrateur : choisis les appareils et ajoute le lien de l'APK dans la fiche du jeu.",
+    "Tisombre arrive aussi sur Android, avec le même compte."
   ]
 }

@@ -541,6 +541,7 @@ addEventListener('focus', () => { if (chatWith && S.unread[chatWith]) { delete S
 function load(saved) { const b = blank(); if (saved && typeof saved === 'object') { S = { ...b, ...saved, profile: { ...b.profile, ...saved.profile }, settings: { ...b.settings, ...saved.settings } }; } }
 /* Un jeu peut avoir été supprimé depuis Android : on demande au système ce qui est vraiment là. */
 async function checkInstalled() {
+  for (const f of await sys.finished()) { const g = game(f.id); if (g && !progress[g.id]) { g.installed = { dir: '', version: f.version, exe: f.exe }; g.exe = f.exe; save(); } }
   for (const g of S.games) if (g.installed && !(await sys.hasApp(g.installed.exe))) { delete g.installed; g.exe = ''; save(); }
 }
 document.addEventListener('visibilitychange', async () => { if (mobile && !document.hidden) { await checkInstalled(); if (!dlg.open) redrawAct(); } });

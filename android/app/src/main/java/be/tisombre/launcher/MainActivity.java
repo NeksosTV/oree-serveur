@@ -197,6 +197,7 @@ public class MainActivity extends Activity {
             case "copy":
                 runOnUiThread(() -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Tisombre", String.valueOf(arg))));
                 return JSONObject.NULL;
+            case "finished": return finished();
             case "hasApp": return present(String.valueOf(arg));
             case "fetchImage": return fetchImage(o.optString("name"));
             case "readImage": return readImage(String.valueOf(arg));
@@ -323,9 +324,11 @@ public class MainActivity extends Activity {
             String pkg = info.packageName;
             if (pkg.equals(getPackageName())) throw new IOException("Ce lien ne mène pas à un jeu.");
             File file = apk;
+            waiting(game, new JSONObject().put("id", game).put("exe", pkg).put("version", o.optString("version")).put("at", System.currentTimeMillis()));
             commit(apk, false, (ok, text) -> {
                 file.delete(); busy.remove(game);
                 try {
+                    waiting(game, null);
                     if (ok) reply(id, result(true, null).put("dir", "").put("exe", pkg), null);
                     else reply(id, result(false, text).put("cancelled", text == null), null);
                 } catch (Exception e) { reply(id, null, e.getMessage()); }
@@ -334,6 +337,26 @@ public class MainActivity extends Activity {
             if (apk != null) apk.delete(); busy.remove(game);
             reply(id, result(false, "Installation impossible : " + (e.getMessage() == null ? "la connexion a été coupée." : e.getMessage())), null);
         }
+    }
+
+    /* Android peut fermer Tisombre pendant une installation. On note ce qui est en cours pour le retrouver à la réouverture. */
+    private synchronized void waiting(String game, JSONObject what) throws Exception {
+        JSONObject all = waitingList();
+        if (what == null) all.remove(game); else all.put(game, what);
+        write("attente.json", all.toString());
+    }
+    private JSONObject waitingList() { try { return new JSONObject(read("attente.json")); } catch (Exception e) { return new JSONObject(); } }
+    private synchronized JSONArray finished() throws Exception {
+        JSONArray done = new JSONArray(); JSONObject all = waitingList(), left = new JSONObject();
+        for (java.util.Iterator<String> k = all.keys(); k.hasNext(); ) {
+            String game = k.next(); JSONObject w = all.getJSONObject(game);
+            try {
+                if (getPackageManager().getPackageInfo(w.getString("exe"), 0).lastUpdateTime >= w.getLong("at")) { done.put(w); continue; }
+            } catch (PackageManager.NameNotFoundException ignored) { }
+            if (System.currentTimeMillis() - w.getLong("at") < 3600000L) left.put(game, w);
+        }
+        write("attente.json", left.toString());
+        return done;
     }
 
     private void commit(File apk, boolean self, Done done) throws IOException {
