@@ -1,9 +1,9 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "notes": [
-    "Un bouton pour supprimer un jeu, juste à côté du crayon (administrateur).",
-    "Les jeux d’exemple ont disparu."
+    "Les images d’un jeu défilent en fond.",
+    "Un jeu peut avoir une vidéo en fond, lue seulement en Wi-Fi."
   ],
-  "file": "tisombre-1.1.0.apk",
-  "sha256": "cabf0106de7a912403ce86bd2ebe8f52a69d48ac970085f98665a5610e639a5b"
+  "file": "tisombre-1.2.0.apk",
+  "sha256": "34d16814a38553b63cf7874e5ea781a96023502c7ed21af18d44bbb0e4472731"
 }
