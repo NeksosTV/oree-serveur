@@ -33,9 +33,9 @@ jobs:
           fi
           mkdir -p android/app/src/main/assets && cp android/version.json android/app/src/main/assets/
       - name: Fabrication
-        run: cd android && gradle --no-daemon assembleRelease
+        run: cd android && gradle --no-daemon assembleRelease ${{ github.ref_name == 'android' && 'assembleDebug' || '' }}
       - uses: actions/upload-artifact@v4
-        with: { name: tisombre-apk, path: android/app/build/outputs/apk/release/app-release.apk }
+        with: { name: tisombre-apk, path: android/app/build/outputs/apk/*/*.apk }
       - name: Publication
         if: github.ref_name == 'main'
         run: |
@@ -54,6 +54,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: tisombre-apk, path: . }
+      - run: npm ci --omit=dev
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:

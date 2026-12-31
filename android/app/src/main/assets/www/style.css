@@ -149,7 +149,7 @@ details summary{cursor:pointer;font-weight:580;font-size:14px}details .code{marg
 .mobile #nav button svg{width:24px;height:24px}.mobile #nav [aria-current]{color:var(--accent)}.mobile #nav [aria-current]::after{display:none}
 .mobile #nav b{position:absolute;top:5px;left:calc(50% + 7px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on);font-size:11px;line-height:18px}
 .mobile #view{grid-row:2}.mobile #people{inset:52px 0 62px;width:auto;background:var(--deep)}
-.mobile .hero{padding:12px 18px 10px}.mobile .page{padding:14px 18px 28px}.mobile .hero h1{font-size:clamp(34px,11.500vw,58px)}
+.mobile .hero{padding:12px 18px 10px}.mobile .page{padding:14px 18px 28px}.mobile .hero h1{font-size:clamp(34px,11.500vw,58px);text-shadow:none}
 .mobile .lead{font-size:16px;margin-top:12px}.mobile .pitch{padding-bottom:16px}.mobile .act{margin-top:18px}.mobile .play,.mobile .sq{height:58px}
 .mobile .dock .tile{width:122px}.mobile .dock .tile[aria-current]{width:150px}.mobile .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}
 .mobile .head h1{font-size:30px;width:100%}.mobile .head #search{flex:1;width:auto!important}.mobile #toasts{inset:60px auto auto 50%;width:calc(100vw - 24px)}

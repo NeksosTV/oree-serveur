@@ -117,6 +117,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG); // jamais dans la version des joueurs
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebViewClient(new Pages());
         web.addJavascriptInterface(new Bridge(), "TisombreAndroid");

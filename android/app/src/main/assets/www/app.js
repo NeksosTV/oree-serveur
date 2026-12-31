@@ -182,7 +182,7 @@ function mainAction(g) {
 }
 function heroHtml() {
   const g = game();
-  if (!g && !canAdd()) return `<section class="hero"><div class="pitch"><h1>Les jeux arrivent bientôt</h1><p class="lead">${net === 'on' ? 'Aucun jeu n’est publié pour le moment. Ils apparaîtront ici tout seuls.' : 'Ta bibliothèque se remplira dès que le launcher sera connecté au serveur.'}</p></div></section>`;
+  if (!g && !canAdd()) return `<section class="hero"><div class="pitch"><h1>Les jeux arrivent bientôt</h1><p class="lead">${net === 'on' || net === 'guest' ? 'Aucun jeu n’est publié pour le moment. Ils apparaîtront ici tout seuls.' : 'Ta bibliothèque se remplira dès que le launcher sera connecté au serveur.'}</p></div></section>`;
   if (!g) return `<section class="hero"><div class="pitch"><h1>Ajoute ton premier monde</h1><p class="lead">Un jeu a sa place ici dès la première idée. Choisis son décor, tiens son journal, et relie le fichier du jeu quand il sera prêt.</p>
     <div class="act"><button class="btn main play" data-do="add">${ico('plus')}Ajouter un jeu</button><button class="btn play" data-do="samples">Voir avec des exemples</button></div></div></section>`;
   const note = S.journal.filter((j) => j.gameId === g.id).sort((a, b) => b.at - a.at)[0];
@@ -308,7 +308,7 @@ const receive = {
     open(`<h2>Compte banni</h2><p>Ton compte est banni ${until(m.until)}.</p><p>Raison : ${esc(m.reason)}</p><p>Tu peux toujours jouer aux jeux installés. Pour contester, écris à ${esc(m.contact)}.</p><div class="ends"><button type="button" class="btn main" data-do="close">Fermer</button></div>`);
   },
   launcher(m) { if ((mobile ? m.android : m.version) !== version) sys.checkUpdate(); },
-  guest(m) { net = 'guest'; if (!m.adminSet) S.role = 'libre'; else if (S.role === 'libre' || !S.role) S.role = 'joueur'; drawPeople(); drawBar(); loginWait(); },
+  guest(m) { net = 'guest'; if (!m.adminSet) S.role = 'libre'; else if (S.role === 'libre' || !S.role) S.role = 'joueur'; S.games.length ? (drawPeople(), drawBar()) : draw(); loginWait(); },
   expired() { toast('Ta session a expiré. Reconnecte-toi avec ton e-mail.'); signedOut(); signIn(); },
   bye(m) { if (m.deleted) { S.friends = []; S.chats = {}; S.unread = {}; } signedOut(); toast(m.deleted ? 'Ton compte est supprimé.' : 'Tu es déconnecté.'); },
   codeSent(m) { if (login) { login.email = m.email; login.step = 'code'; login.text = ''; drawLogin(); } },
