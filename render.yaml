@@ -3,7 +3,6 @@ services:
     name: oree-serveur
     runtime: node
     plan: free
-    region: frankfurt
     buildCommand: npm install
     startCommand: npm start
     envVars:
