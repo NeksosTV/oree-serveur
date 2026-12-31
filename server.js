@@ -2,7 +2,9 @@
    Aucun mot de passe : on se connecte avec un code à 6 chiffres reçu par e-mail.
    Les codes et les sessions ne sont enregistrés que sous forme d'empreintes. */
 'use strict';
+const fs = require('fs');
 const http = require('http');
+const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Pool } = require('pg');
@@ -238,11 +240,16 @@ async function enter(ws, m) {
   if (['online', 'away', 'invisible'].includes(m.status)) l.status = m.status;
   l.game = str(m.game, 60);
   await q('update accounts set seen_at = now() where uid = $1', uid);
-  raw(ws, await roster(uid)); raw(ws, { t: 'catalogue', ...catalogue });
+  raw(ws, await roster(uid)); if (launcher) raw(ws, { t: 'launcher', version: launcher.version }); raw(ws, { t: 'catalogue', ...catalogue });
   for (const x of await q('delete from inbox where target = $1 returning n, sender, id, text, at', uid).then((r) => r.sort((a, b) => a.n - b.n))) raw(ws, { t: 'msg', from: x.sender, id: x.id, text: x.text, at: +new Date(x.at) });
   if (ADMINS.has(uid)) { const need = await missingImages(); if (need.length) raw(ws, { t: 'published', need }); }
   await refreshFriends(uid);
 }
+
+/* ---------- Mises à jour du launcher : dossier « maj » du dépôt ---------- */
+const MAJ = path.join(__dirname, 'maj');
+let launcher = null;
+try { launcher = JSON.parse(fs.readFileSync(path.join(MAJ, 'info.json'), 'utf8')); } catch { /* aucune mise à jour publiée */ }
 
 /* ---------- Pages ---------- */
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -259,6 +266,12 @@ const privacy = `<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name
 const server = http.createServer(async (req, res) => {
   try {
     if (req.url === '/confidentialite') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }); return res.end(privacy); }
+    if (req.url.startsWith('/maj/')) {
+      const name = req.url.slice(5);
+      if (launcher && name === 'info.json') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); return res.end(JSON.stringify(launcher)); }
+      if (launcher && name === launcher.file) { const b = await fs.promises.readFile(path.join(MAJ, path.basename(launcher.file))); res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': b.length, 'cache-control': 'no-cache' }); return res.end(b); }
+      res.writeHead(404); return res.end();
+    }
     if (req.url.startsWith('/image/')) {
       const name = req.url.slice(7), r = IMG.test(name) && await one('select data from images where name = $1', name);
       if (!r) { res.writeHead(404); return res.end(); }
@@ -280,7 +293,7 @@ wss.on('connection', (ws, req) => {
   const handle = async (m) => {
     const reply = (x) => raw(ws, x);
     if (m.t === 'hello' && !ws.uid) return enter(ws, m);
-    if (m.t === 'guest' && !ws.uid) { ws.guest = true; guests.add(ws); reply({ t: 'guest', adminSet: ADMINS.size > 0 }); return reply({ t: 'catalogue', ...catalogue }); }
+    if (m.t === 'guest' && !ws.uid) { ws.guest = true; guests.add(ws); reply({ t: 'guest', adminSet: ADMINS.size > 0 }); if (launcher) reply({ t: 'launcher', version: launcher.version }); return reply({ t: 'catalogue', ...catalogue }); }
     if (!ws.uid && Object.hasOwn(auth, m.t)) return auth[m.t](ws, m);
     if (ws.uid && Object.hasOwn(actions, m.t)) return actions[m.t](ws.uid, m, reply, ws);
   };
